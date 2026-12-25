@@ -82,7 +82,8 @@ step "8. SHA-256 checksums"
 step "9. DRAFT release notes"
 {
 	echo "<!-- DRAFT. Nothing was published. Review, then create the release by hand on GitHub. -->"
-	cat "$REPO/RELEASE_NOTES.md"
+	# only the newest section: everything above the first line that is exactly ---
+	awk '/^---$/ {exit} {print}' "$REPO/RELEASE_NOTES.md"
 	printf '\n## Checksums (SHA-256)\n\n```\n'
 	cat "$OUT/SHA256SUMS"
 	printf '```\n\nThis build is **unsigned** (no Apple Developer ID). See docs/INSTALL.md for the first-time macOS warning.\n'

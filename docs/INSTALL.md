@@ -4,12 +4,12 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 Margin is a chat app that runs an AI model on your own Mac. Your chats stay on your Mac.
 
-**You need:** a Mac with Apple silicon (M1 or newer), macOS 12 or later, and free disk space. A chat model file is 4.59 GB for the smallest one Margin suggests and up to 32.9 GB (the smallest you can pick under **Choose another** is 2.5 GB).
+**You need:** a Mac with Apple silicon (M1 or newer), macOS 12 or later, and free disk space (a little more than the model file: each model brings a helper file or two, and the **Download** button shows the total). A chat model file is about 4.6 GB for the smallest one Margin suggests and up to 32.9 GB (the smallest you can pick under **Choose another** is 2.5 GB).
 <!-- Sizes: store/src/chatstore/model_catalog.json. README.md and RELEASE_NOTES.md must agree. -->
 
 ## Which release is this page for?
 
-The [latest release](https://github.com/botchway44/margin/releases/latest) (0.3.0), with `Margin-<version>-mac-arm64.dmg`, a `.zip` and `SHA256SUMS`. It is not signed and runs on Apple silicon only (an Intel Mac stops with a message saying so). You install nothing else: on first open it suggests a model that fits your Mac and downloads it.
+The [latest release](https://github.com/botchway44/margin/releases/latest) with `Margin-<version>-mac-arm64.dmg`, a `.zip` and `SHA256SUMS`. It is not signed and runs on Apple silicon only (an Intel Mac stops with a message saying so). You install nothing else: on first open it suggests a model that fits your Mac and downloads it.
 
 **Still on 0.1.0?** It needed Homebrew llama.cpp, uv and a model file you put in `~/.llama-ui-lab/models` yourself. Install the latest release over it as below; on first start it moves `~/.llama-ui-lab` to `~/.margin`, so your chats and model come with you (see [Where your data lives](#where-your-data-lives)).
 

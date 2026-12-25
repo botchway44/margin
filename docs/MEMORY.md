@@ -22,6 +22,6 @@ Margin's memory works like a good student's notebook: notes while class runs, a 
 
 Margin's search finds chats by the words you type. Hybrid search also finds chats by what they mean, using a small local model (a 37 MB download, run on the CPU, nothing leaves your Mac).
 
-To turn it on, open Settings > Search, switch on **Search by meaning too**, then press **Download the model (37 MB)**. Switch it off in the same place; **Remove** deletes what it built. It is experimental: in the maintainer's benchmark it found more of the relevant text, but it did not make the model's answers better, so do not expect better answers from it.
+To turn it on, open Settings > Search, switch on **Search by meaning too**, then press **Download the model (37 MB)**. Switch it off in the same place; **Remove saved search data** (shown while the switch is off) deletes what it built. It is experimental: in the maintainer's benchmark it found more of the relevant text, but it has not been shown to make the model's answers better, so do not expect better answers from it.
 
 More: [NOTEBOOK.md](NOTEBOOK.md), [ARCHITECTURE.md](ARCHITECTURE.md).
