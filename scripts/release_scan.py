@@ -34,6 +34,51 @@ SECRETS = {
 }
 MIN_PATH = 30
 
+# A key-shaped match is a coincidence, not a secret, when it sits inside a long base64 run (an embedded data blob):
+# at least this many base64-alphabet characters directly before AND directly after the match. Real keys are
+# delimited by quotes, "=", spaces or similar, so a real key in source or config is never ignored by this rule.
+B64_RUN = 200
+B64_BEFORE = re.compile(rb"[A-Za-z0-9+/]{%d}$" % B64_RUN)
+B64_AFTER = re.compile(rb"[A-Za-z0-9+/]{%d}" % B64_RUN)
+# The blob exception applies ONLY to this pattern (the AWS key id is plain capitals and digits, so it can occur by
+# chance in base64 data). Tokens with a prefix or a header (ghp_, hf_, sk-, BEGIN PRIVATE KEY...) are never exempted.
+BLOB_KINDS = {"AWS key id"}
+# Exact allowlist for the "Google API key" pattern. Excalidraw's own PUBLIC web Firebase config ships inside the
+# vendored drawing library (VITE_APP_FIREBASE_CONFIG with projectId "excalidraw-room-persistence"). It belongs to
+# the Excalidraw project, is public by design (it only identifies their web app), and is not ours. Added 2026-12-25.
+# Pinned twice: the key must hash to this exact SHA-256 (the value itself is not stored here) AND the project id
+# must appear within the window below. Any other Google-key-shaped string stays a finding, even next to the id.
+EXCALIDRAW_CONFIG_DIGEST = "831eae7f580f7721f62d7f654e8c0718" "79bcafd6452d5613f8db051f15082b85"
+GOOGLE_KEY_ALLOW_CONTEXT = b"excalidraw-room-persistence"
+GOOGLE_KEY_CONTEXT_WINDOW = 400
+
+
+def is_blob_coincidence(data: bytes, start: int, end: int) -> bool:
+    if not re.fullmatch(rb"[A-Za-z0-9+/]+", data[start:end]):
+        return False
+    return bool(B64_BEFORE.search(data[max(0, start - B64_RUN):start]) and B64_AFTER.match(data[end:end + B64_RUN]))
+
+
+def is_allowed_google_key(data: bytes, start: int, end: int) -> bool:
+    if hashlib.sha256(data[start:end]).hexdigest() != EXCALIDRAW_CONFIG_DIGEST:
+        return False
+    near = data[max(0, start - GOOGLE_KEY_CONTEXT_WINDOW):end + GOOGLE_KEY_CONTEXT_WINDOW]
+    return GOOGLE_KEY_ALLOW_CONTEXT in near
+
+
+def secret_kinds(data: bytes) -> list[str]:
+    """Kinds of secret found in data, after the two narrow exceptions above."""
+    kinds = []
+    for kind, rx in SECRETS.items():
+        for m in rx.finditer(data):
+            if kind in BLOB_KINDS and is_blob_coincidence(data, m.start(), m.end()):
+                continue
+            if kind == "Google API key" and is_allowed_google_key(data, m.start(), m.end()):
+                continue
+            kinds.append(kind)
+            break
+    return kinds
+
 
 def files_under(root: Path):
     for p in sorted(root.rglob("*")):
@@ -104,9 +149,8 @@ def check_bundle(res: Path, brand: Path):
         if p.stat().st_size > 20_000_000:
             continue
         data = p.read_bytes()
-        for kind, rx in SECRETS.items():
-            if rx.search(data):
-                out.append(f"{p}: looks like a {kind}")
+        for kind in secret_kinds(data):
+            out.append(f"{p}: looks like a {kind}")
     return out + llama_marks(res, brand)
 
 
@@ -147,6 +191,40 @@ def selftest():
         case("venv", lambda r: (good_bundle(r), (r / ".venv").mkdir()), check_bundle, "must not ship")
         case("secret", lambda r: (good_bundle(r), (r / "x.txt").write_bytes(b"k=hf_" + b"a" * 34)), check_bundle, "Hugging Face token")
         case("nonotice", lambda r: (r / "run.sh").write_text("x"), check_bundle, "THIRD_PARTY_NOTICES.md is missing")
+        global EXCALIDRAW_CONFIG_DIGEST
+        real_hash = EXCALIDRAW_CONFIG_DIGEST
+        aws, g = b"AKIA" + b"Q" * 16, b"AIza" + b"Sy" + b"a" * 33
+        g2 = b"AIza" + b"Sy" + b"b" * 33
+        EXCALIDRAW_CONFIG_DIGEST = hashlib.sha256(g).hexdigest()  # stand-in for the pinned key during the tests
+        blob = b"A1b2" * 60
+        b199, b200 = b"A" * 199, b"A" * 200
+        proj = b'"projectId":"excalidraw-room-persistence"'
+        gh = b"ghp_" + b"a" * 36
+        hf = b"hf_" + b"a" * 34
+        pk = b"-----BEGIN PRIVATE KEY-----"
+        cases = (
+            ("aws-plain", b"k=" + aws, ["AWS key id"]),
+            ("aws-in-blob", blob + aws + blob, []),
+            ("aws-blob-before-only", blob + aws + b" ok", ["AWS key id"]),
+            ("aws-short-blob", b"x" * 50 + aws + b"x" * 50, ["AWS key id"]),
+            ("aws-blob-199", b199 + aws + b199, ["AWS key id"]),
+            ("aws-blob-200", b200 + aws + b200, []),
+            ("real-key-after-blob", blob + aws + blob + b" k=AKIA" + b"R" * 16, ["AWS key id"]),
+            ("github-token-in-blob", blob + gh + blob, ["GitHub token"]),
+            ("hf-token-in-blob", blob + hf + blob, ["Hugging Face token"]),
+            ("private-key-in-blob", blob + pk + blob, ["private key"]),
+            ("google-no-project", b'{"apiKey":"%s"}' % g, ["Google API key"]),
+            ("google-other-project", b'{"apiKey":"%s","projectId":"someone-else"}' % g, ["Google API key"]),
+            ("google-excalidraw", b'{"apiKey":"%s",%s}' % (g, proj), []),
+            ("google-excalidraw-far", b'{"apiKey":"%s",%s}' % (g, proj) + b" " * 500 + b'{"apiKey":"%s"}' % g, ["Google API key"]),
+            ("google-other-key-next-to-project-id", b'/* %s */ {"apiKey":"%s",%s}' % (g2, g, proj), ["Google API key"]),
+        )
+        try:
+            for name, data, want in cases:
+                got = secret_kinds(data)
+                proofs.append((name, got == want, got))
+        finally:
+            EXCALIDRAW_CONFIG_DIGEST = real_hash
         ok = base_ok
         print("clean control passes:", base_ok)
         for name, hit, got in proofs:
