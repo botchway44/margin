@@ -14,8 +14,8 @@ import { describe, expect, it } from 'vitest';
 const STORE = new URL('../../../../../store/src/chatstore/local_access.py', import.meta.url);
 
 describe('This is my own Mac (C-422)', () => {
-	it('pins the default: ON for this build, one constant', () => {
-		expect(OWN_MAC_DEFAULT).toBe(true);
+	it('pins the default: OFF for a new install (C-510), one constant', () => {
+		expect(OWN_MAC_DEFAULT).toBe(false);
 
 		for (const entry of OWN_MAC_SETTINGS.filter(
 			(e) =>
@@ -68,6 +68,15 @@ describe('This is my own Mac (C-422)', () => {
 				true
 			);
 		}
+	});
+
+	it('starts every switch off: a new install has none on, and the settings text says so', () => {
+		for (const entry of OWN_MAC_SWITCHES) {
+			expect(SETTING_CONFIG_DEFAULT[entry.key]).toBe(false);
+		}
+
+		expect(OWN_MAC_TEXT.INTRO).toMatch(/off until you turn them on/);
+		expect(OWN_MAC_TEXT.INTRO).toMatch(/fetch/);
 	});
 
 	it('names the setting only when no file was refused, never for a refused file', () => {

@@ -1,7 +1,6 @@
 <script lang="ts">
 	/**
-	 * Home's one-time note after the upgrade that added "This is my own Mac" (board C-422, docs/plans/local-access.md D2): the switches are ON by default for this build, so the
-	 * person is told once, with a way to Settings > Tools. Closing it or opening Settings sets `ownMacNoteSeen` for good (the app's settings file, never the browser).
+	 * Home's one-time note after the upgrade that added "This is my own Mac" (board C-422, docs/plans/local-access.md D2): the switches start OFF (C-510); a person who turned one on is told once, with a way to Settings > Tools. Closing it or opening Settings sets `ownMacNoteSeen` for good (the app's settings file, never the browser).
 	 * It shows only while a switch is on: with every switch off there is nothing to say.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
