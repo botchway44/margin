@@ -34,7 +34,7 @@ function readFileAsBase64(file: File): Promise<string> {
 	});
 }
 
-export async function parseFilesToMessageExtras(
+async function parseFiles(
 	files: ChatUploadedFile[],
 	activeModelId?: string
 ): Promise<FileProcessingResult> {
@@ -239,6 +239,26 @@ export async function parseFilesToMessageExtras(
 				console.error(`Failed to read file ${file.name}:`, error);
 			}
 		}
+	}
+
+	return { emptyFiles, extras };
+}
+
+/** Turns the files into message attachments. Each one carries where it was taken from (`origin`) when the desktop app gave a path. */
+export async function parseFilesToMessageExtras(
+	files: ChatUploadedFile[],
+	activeModelId?: string
+): Promise<FileProcessingResult> {
+	const extras: DatabaseMessageExtra[] = [];
+	const emptyFiles: string[] = [];
+
+	for (const file of files) {
+		const one = await parseFiles([file], activeModelId);
+
+		emptyFiles.push(...one.emptyFiles);
+		extras.push(
+			...one.extras.map((extra) => (file.origin ? { ...extra, origin: file.origin } : extra))
+		);
 	}
 
 	return { emptyFiles, extras };

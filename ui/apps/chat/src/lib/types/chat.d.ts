@@ -50,6 +50,8 @@ export interface ChatUploadedFile {
 	loadError?: string;
 	/** A voice message recorded in the chat form. */
 	voice?: ChatUploadedVoice;
+	/** Where the file was taken from on this Mac (the desktop app only); shown in the Files tab, never opened and never sent to the model. */
+	origin?: string;
 }
 
 /** What a voice message recorded in the chat form carries besides its WAV file. */

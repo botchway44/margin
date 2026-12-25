@@ -1,3 +1,4 @@
+import { originOf } from './attachment-origin';
 import { isServerDecodableAudio } from './audio-format';
 import { convertToWav, createAudioFile } from './audio-recording';
 import { heicFileToJpegDataURL, isHeicMimeType } from './heic-to-jpeg';
@@ -65,6 +66,7 @@ export async function processFilesToChatUploaded(
 			file,
 			id,
 			name: file.name,
+			origin: originOf(file),
 			size: file.size,
 			type: file.type
 		};
