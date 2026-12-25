@@ -9,7 +9,7 @@ import type { SettingsEntry } from '#lib/types/index.ts';
  * store/src/chatstore/local_access.py (a missing key means this value there too, a value that is not a boolean means off). The owner is the only
  * user of this build, so it is ON; a public release flips both lines (tests pin both).
  */
-export const OWN_MAC_DEFAULT = true;
+export const OWN_MAC_DEFAULT = false;
 
 /** The seventh switch has a constant of its own and is OFF by default (the store has its twin, THIRD_PARTY_FRAMES_DEFAULT; a test keeps them in step): with it on, a public iframe in a local page runs where the local-reach key is. */
 export const OWN_MAC_THIRD_PARTY_DEFAULT = false;
@@ -24,6 +24,9 @@ export const OWN_MAC_TEXT = {
 	RESTART: 'The model server picks up a change when it restarts.',
 	SECTION: 'tools',
 	TITLE: 'This is my own Mac',
+	/** The first line of the group: what these switches are and that they start off. */
+	INTRO:
+		"These switches are off until you turn them on. Turn one on only if you want the model to reach local things on this Mac. With the first one on, the model's web fetch can also read local addresses, Margin's own included, without asking, so a web page it reads could try to use that to read your chats.",
 	/** Above the group. It says which switches give up the file limits (only sockets, apps and Apple Events do), and what stays protected. */
 	WARNING:
 		"Local sockets, starting apps and controlling other apps let a command run outside the sandbox: with any of those on, the shell's file limits are best-effort and it can do what you can do. Local ports and longer runs do not change the file limits. Margin's own ports stay closed."

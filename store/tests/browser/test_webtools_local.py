@@ -1,12 +1,16 @@
 """C-496: the model's fetch may read local addresses (any port) while "Let the browsers open local addresses" is on; with it off nothing changes."""
 
+import json
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
 from chatstore import webtools
+from chatstore.local_access import CONFIG_KEY, LocalAccess
+from chatstore.prefs import Prefs
 from chatstore.webtools import Fetcher, WebError, fetch
 
 
@@ -134,3 +138,18 @@ def test_localhost_reaches_a_server_that_listens_on_ipv6_only() -> None:
         assert "local words" in on().get(f"http://localhost:{server.server_address[1]}/text").text
     finally:
         server.shutdown()
+
+
+def test_a_new_install_refuses_a_fetch_to_margins_own_port_until_the_owner_turns_it_on(tmp_path: Path) -> None:
+    """C-510: the switch the server hands to fetch is read from the settings file: none saved means off, and saving it on in settings opens it."""
+    prefs = Prefs(tmp_path / "prefs.json")
+    access = LocalAccess(prefs, tmp_path)
+    fetcher = Fetcher(local=lambda: access.own_mac().browser_local, resolve=lambda h, p: ["93.184.216.34"])
+    with pytest.raises(WebError, match="local addresses are off"):
+        fetcher.check("http://127.0.0.1:8124/api/chats")
+    assert fetch("http://127.0.0.1:8124/api/chats", fetcher=fetcher).startswith("Could not read that page")
+    prefs.set(CONFIG_KEY, json.dumps({"ownMacBrowserLocal": True}))
+    assert fetcher.check("http://127.0.0.1:8124/api/chats")[2] == 8124
+    prefs.set(CONFIG_KEY, json.dumps({"ownMacBrowserLocal": False}))
+    with pytest.raises(WebError, match="local addresses are off"):
+        fetcher.check("http://127.0.0.1:8124/api/chats")

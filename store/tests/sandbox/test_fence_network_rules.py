@@ -141,7 +141,7 @@ def test_main_with_a_settings_file_that_has_no_config_or_a_broken_one_set_aside_
 def test_main_with_no_settings_file_yet_is_a_fresh_install_and_takes_the_default(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["--print", "--data-dir", str(tmp_path / "data"), "--home", str(tmp_path / "home"), "--own-mac-prefs", str(tmp_path / "none.json")]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert LOCAL not in lines and AE in lines and LSOPEN in lines and ALLOW_SOCKETS not in lines
+    assert LOCAL in lines and AE in lines and LSOPEN in lines and ALLOW_SOCKETS not in lines  # C-510: the default is off, so every block holds
     assert main(["--print", "--data-dir", str(tmp_path / "data"), "--home", str(tmp_path / "home"), "--own-mac-prefs", str(tmp_path / "none.json"), "--docker-runtime"]) == 0
     assert DOCKER in capsys.readouterr().out.splitlines()
 
