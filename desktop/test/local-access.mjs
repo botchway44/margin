@@ -1,7 +1,8 @@
 // C-422 Slice 2: "Let the browsers open local addresses". REAL Electron app, THROWAWAY store (its own port and folder: the app reads the folder the store writes its
 // local-access mirror to, as the real app and store share ~/.margin), LOCAL fixture servers on free ports (never a real site).
 //
-//   Browser: the switch is ON by default (the store's mirror says so); the model opens a local page, which loads local subresources and calls a second local server;
+//   Fresh profile (C-510): every switch is OFF in the mirror; the spec then saves the six on through the store's settings route, as a person would.
+//   Browser: with the switch saved ON (the store's mirror says so); the model opens a local page, which loads local subresources and calls a second local server;
 //            Margin's own port (the store's), cloud metadata, 0.0.0.0 and file: are refused with the switch ON; a job tab gets none; the person's panel address opens;
 //            a flip OFF through the store's own settings route (POST /api/prefs) refuses at once with the Settings text, and ON again opens (no restart).
 //   Settings, at 1440 / 1024 / 768 / 390: the "This is my own Mac" group is on Settings > Tools with its warning line, six switches, no horizontal overflow, the right nav,
@@ -54,13 +55,17 @@ const { app, page, size, noOverflow } = await launch(rig, [], { MARGIN_DATA_DIR:
 await mockServer(page, { tools: [READ_FILE_TOOL], modelReply: () => ({ text: 'ok' }), toolServer: realReadFile }); // a tool list turns the agentic settings (Tools) on
 const run = (action, args = {}) => app.evaluate((_, [a, b]) => global.__desktop.agentBrowser.run(a, b), [action, args]);
 const model = (action, args = {}) => run(action, { report: true, chat: 'e2e', ...args });
+const SIX_ON = { ownMacBrowserLocal: true, ownMacShellLocal: true, ownMacShellSockets: true, ownMacShellLaunch: true, ownMacShellAppleEvents: true, ownMacShellLongRuns: true };
 const setConfig = (config) => rig.post('/api/prefs', { key: 'Margin.config', value: JSON.stringify(config) });
 
 try {
 	// the page writes its settings file on its first load: until Margin.config is in it the store reads "no config" as all off (fail closed), so wait for it
-	await wait(async () => (await rig.get('/api/prefs')).items['Margin.config'] !== undefined && switches()?.browser_local === true, 30000);
-	check('0b: the seventh switch (third-party frames in local pages) is OFF by default in the mirror while the other six are on', switches()?.third_party_frames === false && switches()?.shell_local === true);
-	check('0: the store wrote the mirror at start, the browsers\' switch on by default, and the store\'s own port is listed', switches()?.browser_local === true && ports().includes(storePort) && ports().includes(8123) && ports().includes(8124));
+	await wait(async () => (await rig.get('/api/prefs')).items['Margin.config'] !== undefined && switches() !== null, 30000);
+	check('0a: a fresh profile has every switch OFF in the mirror (C-510)', Object.values(switches() ?? { x: true }).length === 7 && Object.values(switches()).every((v) => v === false), JSON.stringify(switches()));
+	await setConfig({ ...JSON.parse((await rig.get('/api/prefs')).items['Margin.config'] ?? '{}'), ...SIX_ON }); // the person turns the six on in settings
+	await wait(async () => switches()?.browser_local === true && switches()?.shell_local === true, 30000);
+	check('0b: the seventh switch (third-party frames in local pages) stays OFF while the other six are on', switches()?.third_party_frames === false && switches()?.shell_local === true);
+	check('0: the store wrote the mirror at start, the browsers\' switch is on once saved on, and the store\'s own port is listed', switches()?.browser_local === true && ports().includes(storePort) && ports().includes(8123) && ports().includes(8124));
 
 	// ---- the model opens a local page (switch on) ----
 	const opened = await model('open', { url: local('127.0.0.1', portA), hidden: false });
@@ -127,7 +132,9 @@ try {
 	await setConfig({ ownMacBrowserLocal: 'true' });
 	check('5f: a value that is not a boolean counts as off', await wait(async () => switches()?.browser_local === false, 8000));
 	await setConfig({});
-	check('5g: a switch that is missing takes the default (on)', await wait(async () => switches()?.browser_local === true, 8000));
+	check('5g: a switch that is missing takes the default (off)', await wait(async () => switches()?.browser_local === false, 8000));
+	await setConfig(SIX_ON); // on again for the settings page checks below
+	await wait(async () => switches()?.browser_local === true && switches()?.shell_local === true, 8000);
 
 	// ---- the settings group at four widths ----
 	await page.evaluate(() => { location.hash = '#/settings?section=tools'; location.reload(); });
