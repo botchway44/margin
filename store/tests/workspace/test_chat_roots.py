@@ -188,7 +188,7 @@ def test_links_on_the_way_and_at_the_end_are_refused_or_skipped(app: App, folder
     key = key_of(app, "School")
     body = ls(app, key)[1]
     rows = {e["name"]: e for e in body["entries"]}
-    assert rows["dirlink"]["kind"] == "link" and rows["filelink"]["kind"] == "link" and rows["dirlink"]["label"] == str(outside)  # listed, with where it points; never followed
+    assert "dirlink" not in rows and "filelink" not in rows  # as on main: the Files panel cannot open a link, so it is not listed (until the UI slice)
     assert ls(app, key, "dirlink")[0] == 404
     assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="dirlink/leak.txt"))[0] == 404
     assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="filelink"))[0] == 404
@@ -225,7 +225,7 @@ def test_a_folder_swapped_for_a_link_between_list_and_open_is_404(app: App, fold
     assert status == 404 and b"LEAK" not in body
 
 
-def test_pipes_sockets_and_hard_links_are_skipped_and_nothing_hangs(app: App, folder: Path, tmp_path: Path):
+def test_pipes_sockets_and_hard_links_are_not_listed_and_nothing_hangs(app: App, folder: Path, tmp_path: Path):
     os.mkfifo(folder / "pipe")
     short = Path(tempfile.mkdtemp(dir="/tmp"))
     sock = socket.socket(socket.AF_UNIX)
@@ -235,7 +235,7 @@ def test_pipes_sockets_and_hard_links_are_skipped_and_nothing_hangs(app: App, fo
     try:
         key = key_of(app, "School")
         rows = {e["name"]: e["kind"] for e in ls(app, key)[1]["entries"]}
-        assert rows == {"notes": "dir", "b.py": "file", "pipe": "other", "sock": "other", "twin.py": "file"}  # everything is a row, nothing is opened
+        assert rows == {"notes": "dir"}  # b.py and its twin are both hard-linked; as on main: not listed, nothing is opened (until the UI slice)
         assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="pipe"))[0] == 404
         assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="sock"))[0] == 404
         assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="twin.py"))[0] == 404

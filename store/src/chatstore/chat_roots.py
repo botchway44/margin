@@ -188,7 +188,7 @@ def listing(dirs: ChatDirs | None, store: Store, home: Path | None, query: str) 
     except OSError:
         return 404, {"error": "No such folder."}
     try:
-        rows_found, seen = dir_walk.entries(opened[-1], _name_ok, show_all=True)
+        rows_found, seen = dir_walk.entries(opened[-1], _name_ok)  # not show_all: the Files panel knows only dir and file, so links, pipes and hard links stay unlisted until the UI slice
     except OSError:
         return 404, {"error": "No such folder."}
     finally:
