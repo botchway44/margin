@@ -86,8 +86,9 @@ def _unescape(name: str) -> str:
     return name[1:] if name.startswith("_") and RESERVED.match(name[1:]) else name
 
 
-def parts_of(rel: str) -> list[str]:
-    """The checked components of a relative file name, or VersionError."""
+def parts_of(rel: str, allow_history: bool = False) -> list[str]:
+    """The checked components of a relative file name, or VersionError. `allow_history` lets a piece be named like the history folder (a person's own
+    folder may hold one; browsing it is not versioning)."""
     if not isinstance(rel, str) or not rel or len(rel) > MAX_REL:
         raise VersionError("That file name cannot be kept: it is empty or too long.")
     if rel.startswith("/") or any(ord(c) < 32 or ord(c) == 127 for c in rel):
@@ -100,7 +101,7 @@ def parts_of(rel: str) -> list[str]:
             raise VersionError("That file name cannot be kept: it has an empty part, '.' or '..'.")
         if len(part.encode("utf-8", errors="surrogateescape")) > MAX_PART:
             raise VersionError("That file name cannot be kept: a part of it is too long.")
-        if _fold(part) == HISTORY:
+        if not allow_history and _fold(part) == HISTORY:
             raise VersionError("The history folder is Margin's own: files in it are not versioned.")
     return parts
 
