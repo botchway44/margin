@@ -190,10 +190,11 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   for (const line of grantWarnings(grants)) deps.warn?.(`margin-cli: ${line}\n`);
 
   // a new chat is made as the app makes one: the root, the working-directory note, a name from its first message
+  // (C-502: the note names the folder margin-cli works in, --folder or where it was started, so the model knows where it is; only --no-cwd leaves the chat's own folder)
   if (!existing) {
     const system = deps.settings.systemMessage;
 
-    await writer.start({ home: deps.home, name: chatName, noteFolder: flagged ? real(flagged) : undefined, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now(), workspaceId: deps.workspace ? await ensureProject(store, deps.workspace) : undefined });
+    await writer.start({ home: deps.home, name: chatName, noteFolder: current ? real(current) : undefined, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now(), workspaceId: deps.workspace ? await ensureProject(store, deps.workspace) : undefined });
   }
 
   const ownFolder = await store.chatFolder(deps.conversationId);
