@@ -144,6 +144,7 @@ def test_a_new_install_refuses_a_fetch_to_margins_own_port_until_the_owner_turns
     """C-510: the switch the server hands to fetch is read from the settings file: none saved means off, and saving it on in settings opens it."""
     prefs = Prefs(tmp_path / "prefs.json")
     access = LocalAccess(prefs, tmp_path)
+    assert access.own_mac().shell_sockets is False  # a new install keeps every block, sockets included
     fetcher = Fetcher(local=lambda: access.own_mac().browser_local, resolve=lambda h, p: ["93.184.216.34"])
     with pytest.raises(WebError, match="local addresses are off"):
         fetcher.check("http://127.0.0.1:8124/api/chats")

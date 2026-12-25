@@ -10,7 +10,7 @@ past a save, so a flip works on the next call without a restart (D8). Rules for 
 - the value is exactly `true` or `false`: that is the answer;
 - anything else (a string, a number, null, a broken config text): OFF.
 
-`OWN_MAC_DEFAULT` is the ONE constant that decides what a fresh or upgraded install gets (the page has its twin in settings.constants.ts: OWN_MAC_DEFAULT).
+`OWN_MAC_DEFAULT` is the ONE constant that decides what a fresh or upgraded install gets (the page has its twin in ui/apps/chat/src/lib/constants/own-mac.constants.ts: OWN_MAC_DEFAULT).
 It is OFF (C-510): a new install, and an install that never saved a switch, gets none of them. A switch the person saved as true or false keeps that value.
 
 Some things stay closed whatever a switch says (D3): Margin's own TCP ports (`margin_ports`), Margin's single-instance socket, and the ways to start or hand

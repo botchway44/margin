@@ -6,8 +6,8 @@ import type { SettingsEntry } from '#lib/types/index.ts';
  * "This is my own Mac" (board C-422, docs/plans/local-access.md): the switches that open the model's browsers and shell to local things.
  *
  * ONE constant decides what an install that never saved a switch gets. The store has its twin, `OWN_MAC_DEFAULT` in
- * store/src/chatstore/local_access.py (a missing key means this value there too, a value that is not a boolean means off). The owner is the only
- * user of this build, so it is ON; a public release flips both lines (tests pin both).
+ * store/src/chatstore/local_access.py (a missing key means this value there too, a value that is not a boolean means off). It is OFF (C-510): a new
+ * install, and an install that never saved a switch, gets none of them. A saved switch keeps its value (tests pin both lines).
  */
 export const OWN_MAC_DEFAULT = false;
 

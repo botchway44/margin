@@ -116,7 +116,7 @@
 
 	<!-- "This is my own Mac" (C-422): the phone's rows for the switches the desktop draws in SettingsChatOwnMac.svelte -->
 	<InsetList
-		caption="{OWN_MAC_TEXT.WARNING} {OWN_MAC_TEXT.FILES} {OWN_MAC_TEXT.RESTART}"
+		caption="{OWN_MAC_TEXT.INTRO} {OWN_MAC_TEXT.WARNING} {OWN_MAC_TEXT.FILES} {OWN_MAC_TEXT.RESTART}"
 		title={OWN_MAC_TEXT.TITLE}
 	>
 		{#each OWN_MAC_SWITCHES as entry (entry.key)}
