@@ -102,20 +102,20 @@ def _inside_private(path: Path, private: Path | None) -> bool:
     return real == base or real.startswith(base.rstrip("/") + "/")
 
 
-def _sections(root: Path, label: str | None = None, private: Path | None = None) -> list[tuple[str, Path | None, str]]:
-    """The pieces of the description, in order: (name, the file it came from or None, text). `label` names an attached folder of a project
-    (several can be described together); without it the text is the one the opened folder always had."""
-    heading = "## Working folder" if label is None else f"## Attached folder: {label}"
-    opened = "The user opened this folder" if label is None else "This folder is attached to the project"
-    sections: list[tuple[str, Path | None, str]] = [
-        (
-            "Working folder",
-            None,
-            f"{heading}\n\n{opened}: {root}\n"
+def _sections(root: Path, label: str | None = None, private: Path | None = None, heading: str | None = None) -> list[tuple[str, Path | None, str]]:
+    """The pieces of the description, in order: (name, the file it came from or None, text). `label` names a folder of a chat's folder list (several can be
+    described together, under the `heading` given); without it the text is the one the opened folder always had."""
+    if label is None:
+        first = (
+            f"## Working folder\n\nThe user opened this folder: {root}\n"
             f"Git: {_git(root)}\n"
             "Use this absolute path with your file tools. Read files before you change them. "
-            "Do not touch anything outside this folder unless the user asks.",
-        ),
+            "Do not touch anything outside this folder unless the user asks."
+        )
+    else:  # the "outside these folders" line is said once, in the list's header (memory_folders.py)
+        first = f"{heading or f'## Folder: {label}'}\n\n{root}\nGit: {_git(root)}\nUse this absolute path with your file tools. Read files before you change them."
+    sections: list[tuple[str, Path | None, str]] = [
+        ("Working folder", None, first),
         ("Map", None, "## Map (two levels)\n\n" + "\n".join(_tree(root))),
     ]
     for name in GUIDE_FILES:
@@ -131,7 +131,7 @@ def _sections(root: Path, label: str | None = None, private: Path | None = None)
     return sections
 
 
-def describe_parts(root: Path, notes_base: Path | None = None, limit: int = MAX_TOTAL_CHARS, label: str | None = None, private: Path | None = None) -> tuple[str, list[dict[str, object]]]:
+def describe_parts(root: Path, notes_base: Path | None = None, limit: int = MAX_TOTAL_CHARS, label: str | None = None, private: Path | None = None, heading: str | None = None) -> tuple[str, list[dict[str, object]]]:
     """-> (the text for the system message, one entry per piece of it). The entries cover the text exactly, in order, with no gap:
     {scope: "folder", file: name, path: the project file or None, start, end, cut}; start and end are UTF-16 offsets into the text
     (see textunits.py). The last piece the size limit reaches is marked `cut` and takes the cut-off line."""
@@ -139,7 +139,7 @@ def describe_parts(root: Path, notes_base: Path | None = None, limit: int = MAX_
     if not root.is_dir():
         return "", []
     root = root.resolve()
-    sections = _sections(root, label, private)
+    sections = _sections(root, label, private, heading)
     text = "\n\n".join(body for _, _, body in sections)
     # character offset where each section's separator-and-text begins
     starts: list[int] = []

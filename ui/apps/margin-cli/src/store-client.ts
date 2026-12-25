@@ -142,8 +142,9 @@ export class StoreClient extends StoreHttp {
 
   // ---- memory, notebook, search
 
-  async memory(conv: string | undefined, windowTokens: number | null): Promise<MemoryNotes> {
-    const query = [conv ? `conv=${encodeURIComponent(conv)}` : "", windowTokens ? `window=${Math.floor(windowTokens)}` : ""].filter(Boolean).join("&");
+  /** `start`: the real path of the folder margin was started in; the store lists it as the working folder of the chat (the app sends none). */
+  async memory(conv: string | undefined, windowTokens: number | null, start?: string): Promise<MemoryNotes> {
+    const query = [conv ? `conv=${encodeURIComponent(conv)}` : "", windowTokens ? `window=${Math.floor(windowTokens)}` : "", start ? `start=${encodeURIComponent(start)}` : ""].filter(Boolean).join("&");
     const body = await this.call(`/api/memory${query ? `?${query}` : ""}`);
     const row = isRecord(body) ? body : {};
 

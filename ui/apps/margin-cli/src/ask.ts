@@ -190,10 +190,11 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   for (const line of grantWarnings(grants)) deps.warn?.(`margin-cli: ${line}\n`);
 
   // a new chat is made as the app makes one: the root, the working-directory note, a name from its first message
+  // (C-502: the note names the folder margin-cli works in, --folder or where it was started, so the model knows where it is; only --no-cwd leaves the chat's own folder)
   if (!existing) {
     const system = deps.settings.systemMessage;
 
-    await writer.start({ home: deps.home, name: chatName, noteFolder: flagged ? real(flagged) : undefined, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now(), workspaceId: deps.workspace ? await ensureProject(store, deps.workspace) : undefined });
+    await writer.start({ home: deps.home, name: chatName, noteFolder: current ? real(current) : undefined, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now(), workspaceId: deps.workspace ? await ensureProject(store, deps.workspace) : undefined });
   }
 
   const ownFolder = await store.chatFolder(deps.conversationId);
@@ -204,14 +205,14 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
 
   await held.ensure(deps.conversationId);
 
-  let notes = await readNotes(store, deps.conversationId, window);
+  let notes = await readNotes(store, deps.conversationId, window, current ? real(current) : undefined);
   const context: ChatContext = { conversationId: deps.conversationId, notes, pinned: held.block(deps.conversationId), pinsBuiltAt: held.builtAt(deps.conversationId), settings: deps.settings, windowTokens: window };
   let branch = await writer.branch();
 
   // nearly full: compact first, so this message starts from a summary instead of failing with "exceeds the available context size"
   if (deps.compaction && shouldCompact(branch, notes.text.length + notes.folderText.length, deps.question.length, deps.compaction).fire) {
     branch = await compactBranch({ builder: deps.builder, chatName, context, failures, held, settings: deps.compaction, signal, sink, store, writer }, branch);
-    notes = await readNotes(store, deps.conversationId, window);
+    notes = await readNotes(store, deps.conversationId, window, current ? real(current) : undefined);
     Object.assign(context, { notes, pinned: held.block(deps.conversationId), pinsBuiltAt: held.builtAt(deps.conversationId) });
   }
 
