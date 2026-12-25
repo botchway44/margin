@@ -4,19 +4,20 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 Margin is a chat app that runs an AI model on your own Mac. Your chats stay on your Mac.
 
-**You need:** a Mac with Apple silicon (M1 or newer), macOS 12 or later, and free disk space. A chat model file is about 2 GB at the smallest and up to 32.9 GB.
+**You need:** a Mac with Apple silicon (M1 or newer), macOS 12 or later, and free disk space. A chat model file is 4.59 GB for the smallest one Margin suggests and up to 32.9 GB (the smallest you can pick under **Choose another** is 2.5 GB).
+<!-- Sizes: store/src/chatstore/model_catalog.json. README.md and RELEASE_NOTES.md must agree. -->
 
 ## Which release is this page for?
 
-**Margin 0.2.0**, on the [Releases page](https://github.com/botchway44/margin/releases/tag/v0.2.0) with `Margin-0.2.0-mac-arm64.dmg`, a `.zip` and `SHA256SUMS`. It is not signed and runs on Apple silicon only (an Intel Mac stops with a message saying so). You install nothing else: on first open it suggests a model that fits your Mac and downloads it.
+The [latest release](https://github.com/botchway44/margin/releases/latest) (0.3.0), with `Margin-<version>-mac-arm64.dmg`, a `.zip` and `SHA256SUMS`. It is not signed and runs on Apple silicon only (an Intel Mac stops with a message saying so). You install nothing else: on first open it suggests a model that fits your Mac and downloads it.
 
-**Still on 0.1.0?** It needed Homebrew llama.cpp, uv and a model file you put in `~/.llama-ui-lab/models` yourself. Install 0.2.0 over it as below; on first start it moves `~/.llama-ui-lab` to `~/.margin`, so your chats and model come with you (see [Where your data lives](#where-your-data-lives)).
+**Still on 0.1.0?** It needed Homebrew llama.cpp, uv and a model file you put in `~/.llama-ui-lab/models` yourself. Install the latest release over it as below; on first start it moves `~/.llama-ui-lab` to `~/.margin`, so your chats and model come with you (see [Where your data lives](#where-your-data-lives)).
 
 ## 1. Download
 
 1. Open the [Releases page](https://github.com/botchway44/margin/releases) of the Margin project on GitHub.
-2. Download `Margin-0.2.0-mac-arm64.dmg` (the `.zip` works too).
-3. Optional: `shasum -a 256 ~/Downloads/Margin-0.2.0-mac-arm64.dmg` and compare with the line in `SHA256SUMS` on the release page.
+2. Download `Margin-<version>-mac-arm64.dmg` (the `.zip` works too).
+3. Optional: `shasum -a 256 ~/Downloads/Margin-<version>-mac-arm64.dmg` and compare with the line in `SHA256SUMS` on the release page.
 
 ## 2. Put Margin in Applications
 
@@ -140,7 +141,7 @@ You need Node 24, uv and llama.cpp:
     cd ../../.. && ./run.sh        # then open http://127.0.0.1:8123
     ./desktop.sh                   # or the desktop app
 
-More in [DEVELOPMENT.md](DEVELOPMENT.md); building a release: RELEASE.md.
+More in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Trouble
 

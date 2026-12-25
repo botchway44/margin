@@ -7,7 +7,7 @@ Margin is a local-first agent harness for your Mac: chat, tools, a sandboxed she
 ## What you can do
 
 - **Chat with a local model.** Chats, notes and tasks live in a database on your disk (`~/.margin/chats.db`), not in the browser.
-- **Chat from the terminal.** `margin` opens the same chats as the app, in your terminal (`margin chats` picks one to continue). Details and safety: [ui/apps/margin-cli](ui/apps/margin-cli/README.md) and [docs/SECURITY.md](docs/SECURITY.md#margin-and-the-real-store).
+- **Chat from the terminal.** `margin` opens the same chats as the app, in your terminal (`margin chats` picks one to continue). It is **not in the app download**: build it from source (`cd ui/apps/margin-cli && npm ci && npm run build:all`, then run `node dist/bin.js`, or link the package so `margin` is on your PATH). Details and safety: [ui/apps/margin-cli](ui/apps/margin-cli/README.md) and [docs/SECURITY.md](docs/SECURITY.md#margin-and-the-real-store).
 - **Work in a folder you choose.** The model reads and edits files and runs shell commands. The shell is fenced by a macOS sandbox, and the app asks before acting outside the folder (see [Privacy and safety](#privacy-and-safety)).
 - **Keep a memory that lasts.** Pins, summaries and a searchable notebook of every chat (see [Memory](#memory-a-students-notebook)).
 - **See what needs you.** Home shows urgent updates, a catch-up, and your work waiting for review.
@@ -54,9 +54,10 @@ Details, the daily learning job, privacy and limits: [docs/MEMORY.md](docs/MEMOR
 
 **Download a release.** Macs with Apple silicon (M1 or newer), macOS 12 or later. It is **unsigned** (no Apple Developer ID): macOS blocks the first open, and you click **Open Anyway** once in System Settings. Steps: [docs/INSTALL.md](docs/INSTALL.md).
 
-**Current release: 0.2.0.** It needs nothing installed: llama-server and Python are inside the app, and data lives in `~/.margin`. Download `Margin-0.2.0-mac-arm64.dmg` from the [Releases page](https://github.com/botchway44/margin/releases/tag/v0.2.0). Installing 0.2.0 over 0.1.0 moves your data from `~/.llama-ui-lab` to `~/.margin` (0.1.0 needed llama.cpp and uv from Homebrew). See [RELEASE_NOTES.md](RELEASE_NOTES.md).
+**Current release: 0.3.0.** It needs nothing installed: llama-server and Python are inside the app, and data lives in `~/.margin`. Download the `.dmg` (`Margin-<version>-mac-arm64.dmg`) from the [latest release](https://github.com/botchway44/margin/releases/latest). Installing over 0.1.0 moves your data from `~/.llama-ui-lab` to `~/.margin` (0.1.0 needed llama.cpp and uv from Homebrew). See [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-**You also need a model.** Margin ships none. Suggested models are 4.6 GB to 32.9 GB, and it suggests the largest that fits your Mac's memory. On first run it downloads one for you, or you can point it at a `.gguf` file. See [docs/INSTALL.md](docs/INSTALL.md) and [docs/MODELS.md](docs/MODELS.md).
+**You also need a model.** Margin ships none. <!-- Sizes come from store/src/chatstore/model_catalog.json: suggested models 4.59 GB (Gemma 4 E4B) to 32.9 GB (Qwen4 35B A3B); 'Choose another' also lists Qwen3 4B at 2.5 GB. INSTALL.md and RELEASE_NOTES.md must agree. -->
+Suggested models are 4.59 GB to 32.9 GB (the smallest model you can pick, under **Choose another**, is 2.5 GB), and it suggests the largest that fits your Mac's memory. On first run it downloads one for you, or you can point it at a `.gguf` file. See [docs/INSTALL.md](docs/INSTALL.md) and [docs/MODELS.md](docs/MODELS.md).
 
 **Run from source** (needs Node 24, uv and llama.cpp):
 
@@ -65,6 +66,14 @@ Details, the daily learning job, privacy and limits: [docs/MEMORY.md](docs/MEMOR
     ./desktop.sh                                     # or the Electron app
 
 More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Known limits
+
+- **The app is unsigned.** macOS blocks the first open. Double-click Margin, click **Done**, then open System Settings > Privacy & Security, click **Open Anyway** next to "Margin was blocked to protect your Mac", and confirm once (on macOS 12: System Preferences > Security & Privacy > General). Steps with pictures: [docs/INSTALL.md](docs/INSTALL.md#3-open-it-the-first-time-macos-will-stop-you-once).
+- **Apple silicon (M1 or newer) and macOS 12 or later only.** There is no Intel build.
+- **No model ships with the app.** On first run it suggests one that fits your Mac and downloads it from Hugging Face.
+- **Upgrading from 0.2.0 is untested.** Back up `~/.margin` first if your chats matter to you.
+- **The model's fetch tool can read Margin's own local ports** once you turn on the first local-access switch (Settings > Tools > This is my own Mac) ([#1029](https://github.com/botchway44/margin/issues/1029)). These switches start **off** for new installs ([#1058](https://github.com/botchway44/margin/pull/1058)). See [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Privacy and safety
 

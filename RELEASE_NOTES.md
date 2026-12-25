@@ -1,3 +1,11 @@
+# Margin 0.3.0
+
+Local-access switches now start **off** for new installs (the tool settings under Settings > Tools > This is my own Mac), hybrid search is available as an experimental, off-by-default option (Settings > Search), and the docs now state Margin's known limits. See the [README](README.md#known-limits).
+
+**Known limits:** the app is unsigned (first open: **Open Anyway**, see [docs/INSTALL.md](docs/INSTALL.md)), Apple silicon and macOS 12 or later only, no model ships with the app, and upgrading from 0.2.0 is untested.
+
+---
+
 # Margin 0.2.0
 
 Margin is a local AI chat app for your Mac. The model runs on your computer through llama.cpp, and chats, notes and tasks are stored on your disk.
@@ -42,7 +50,7 @@ The data folder moves from `~/.llama-ui-lab` to `~/.margin` the first time 0.2.0
 
 - **Apple Silicon Macs only.** No Intel, Windows or Linux build.
 - **Unsigned and not notarized.**
-- **Models are large.** The smallest is 2.5 GB; speed and quality depend on your Mac's memory.
+- **Models are large.** The smallest you can pick is 2.5 GB (4.59 GB is the smallest Margin suggests; sizes in [docs/INSTALL.md](docs/INSTALL.md)); speed and quality depend on your Mac's memory.
 - The 0.1.0 limits still apply: Docker or OrbStack is needed for the code sandbox, hidden browser, Phoenix and local web search; you create your own Google client; chats and logs are not encrypted; Keychain tokens can be read by other programs running as you. See [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Thanks

@@ -1,6 +1,6 @@
 # @margin/agent-core
 
-The pure parts of the Margin agent's loop: request shape, compaction math, prompt parts, the pins block, the loop guard and the notebook and `search_chats` formatters. No Svelte, no `$app`, no `#lib/*`, no browser globals, so it loads in plain Node. The chat app compiles it from source (`@margin/agent-core` alias in `apps/chat/vite.config.ts` and `tsconfig.json`); the old paths in the app re-export it. Plan: `the agent-core-cli plan (not in this repo)` (C-436).
+The pure parts of the Margin agent's loop: request shape, compaction math, prompt parts, the pins block, the loop guard and the notebook and `search_chats` formatters. No Svelte, no `$app`, no `#lib/*`, no browser globals, so it loads in plain Node. The chat app compiles it from source (`@margin/agent-core` alias in `apps/chat/vite.config.ts` and `tsconfig.json`); the old paths in the app re-export it.
 
 Checks: `npm run check` (tsc), `npm test` (a boundary test fails on any forbidden import or global). The app side has `apps/chat/tests/unit/agent-core-node-import.test.ts`, which loads the modules in a real Node process.
 
@@ -50,7 +50,7 @@ Not in the core, on purpose: converting attachments (pictures, files, audio need
 
 ## The tool seam (`src/tools/`, `folder-scope.ts`, `live-paths.ts`, `held-pins.ts`; C-436 W0, W1)
 
-One implementation of what a tool does, called by the app and by `margin-cli` (the agent-core-cli-tools plan (not in this repo)). Nothing here imports a global: the network, the disk and the storage are ports the client fills.
+One implementation of what a tool does, called by the app and by `margin-cli`. Nothing here imports a global: the network, the disk and the storage are ports the client fills.
 
 | Piece | What | App side | CLI side |
 |---|---|---|---|

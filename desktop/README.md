@@ -7,4 +7,4 @@ Back to the [root README](../README.md) or the [docs index](../docs/README.md).
 - Run it from source with `./desktop.sh` at the repo root. See [Desktop app](../docs/DESKTOP.md).
 - Tests: `cd desktop && npm test` (more in [Development](../docs/DEVELOPMENT.md)).
 - Folders: `browser/` (visible browser), `computer/` (Swift helper and policy), `google/`, `schedule/`, `services/` (control panel).
-- Build a release: RELEASE.md.
+- Build an unsigned release on a Mac: `bash scripts/release.sh` (from the repo root).

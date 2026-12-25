@@ -104,4 +104,3 @@ Only step 1 cannot run in CI (CI does not know whose home to look for). The repo
 ## See also
 
 - Repo layout: [Architecture](ARCHITECTURE.md).
-- Releases: RELEASE.md.

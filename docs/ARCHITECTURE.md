@@ -76,7 +76,7 @@ Where in the code: `store/src/chatstore/{schedule,approval,agent_run,model_gate,
 
 The page lists services and checks their health. Each tool has one setting, and the setting is a ceiling: a tool is usable only when the job's signed access list and the setting both allow it.
 
-Where in the code: `store/src/chatstore/connectors/{health,permissions,base}.py`, `ui/apps/chat/src/lib/utils/connector-entries.ts` (the six words and their shapes), `docs/plans/connectors.md`.
+Where in the code: `store/src/chatstore/connectors/{health,permissions,base}.py`, `ui/apps/chat/src/lib/utils/connector-entries.ts` (the six words and their shapes).
 
 ### 7. What stays on this Mac, and what can leave
 
