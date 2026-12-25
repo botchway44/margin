@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the UNSIGNED Margin release for Apple Silicon, check it, and prepare DRAFT notes. See docs/RELEASE.md.
+# Build the UNSIGNED Margin release for Apple Silicon, check it, and prepare DRAFT notes. See RELEASE_NOTES.md and docs/INSTALL.md.
 #
 #   scripts/release.sh [--out DIR] [--skip-tests]
 #
@@ -81,8 +81,9 @@ step "8. SHA-256 checksums"
 
 step "9. DRAFT release notes"
 {
-	echo "<!-- DRAFT. Nothing was published. Review, then create the release by hand (docs/RELEASE.md). -->"
-	cat "$REPO/RELEASE_NOTES.md"
+	echo "<!-- DRAFT. Nothing was published. Review, then create the release by hand on GitHub. -->"
+	# only the newest section: everything above the first line that is exactly ---
+	awk '/^---$/ {exit} {print}' "$REPO/RELEASE_NOTES.md"
 	printf '\n## Checksums (SHA-256)\n\n```\n'
 	cat "$OUT/SHA256SUMS"
 	printf '```\n\nThis build is **unsigned** (no Apple Developer ID). See docs/INSTALL.md for the first-time macOS warning.\n'

@@ -18,4 +18,10 @@ Margin's memory works like a good student's notebook: notes while class runs, a 
 - **Limits.** 30 pins per chat, 500 characters each, 6,000 in all. Summaries use a small local model by default; if you choose Claude or Codex, the text being summarized leaves your Mac.
 - **Not done yet.** Summaries are written when you hit the limit, so a long chat can pause; writing early in the background is planned (only its rules exist). Search has been measured only on small made-up chats ([NOTEBOOK.md](NOTEBOOK.md)).
 
-More: ARCHITECTURE-MEMORY.md, [NOTEBOOK.md](NOTEBOOK.md), plans/pins.md, plans/memory-v2.md.
+## Hybrid search (experimental, off by default)
+
+Margin's search finds chats by the words you type. Hybrid search also finds chats by what they mean, using a small local model (a 37 MB download, run on the CPU, nothing leaves your Mac).
+
+To turn it on, open Settings > Search, switch on **Search by meaning too**, then press **Download the model (37 MB)**. Switch it off in the same place; **Remove saved search data** (shown while the switch is off) deletes what it built. It is experimental: in the maintainer's benchmark it found more of the relevant text, but it has not been shown to make the model's answers better, so do not expect better answers from it.
+
+More: [NOTEBOOK.md](NOTEBOOK.md), [ARCHITECTURE.md](ARCHITECTURE.md).

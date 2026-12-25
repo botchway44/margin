@@ -1,8 +1,9 @@
 # margin (the `margin-cli` package)
 
-Margin's chat agent from the command line: the same request, tools, notes, pins and compaction as the app, against a REAL chat store, so the memory benchmark (LongMemEval end to end) and regression tests run Margin's real behaviour. Plan: `the agent-core-cli plan (not in this repo)` (C-436). The request code is the app's own, in `@margin/agent-core` (`ui/lib/agent-core`); the loop is the harness (`ui/lib/harness`).
+Margin's chat agent from the command line: the same request, tools, notes, pins and compaction as the app, against a REAL chat store, so the memory benchmark (LongMemEval end to end) and regression tests run Margin's real behaviour. The request code is the app's own, in `@margin/agent-core` (`ui/lib/agent-core`); the loop is the harness (`ui/lib/harness`).
 
 ```
+# first, once, in ui/lib/agent-core and ui/lib/harness: npm ci   (the build needs their dev dependencies)
 npm run build:all          # builds the core, the harness and this package; the bin is dist/bin.js, installed as `margin`; `margin-cli` is the same file and still works
 npm test                   # unit tests (the core and the harness run from source, as in the app)
 npm run test:e2e           # needs `uv`, and `llama-server` for tools.e2e.test.ts; one throwaway store per file
