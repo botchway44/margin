@@ -16,11 +16,11 @@
     "typecheck": "bash scripts/typecheck.sh"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
-    "electron": "^38.0.0",
+    "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
-    "playwright-core": "^1.50.0",
-    "typescript": "^6.0.3"
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
   },
   "license": "MIT",
   "author": "Margin contributors",
