@@ -158,7 +158,7 @@
 	{:else}
 		<div bind:this={frameHost} data-testid="explain-host"></div>
 
-		<p class="text-muted-foreground border-border border-t px-3 py-1.5 text-caption">
+		<p class="text-muted-foreground border-border !my-0 border-t px-3 py-1.5 text-caption">
 			Made by the model. It runs only in this box.
 		</p>
 	{/if}

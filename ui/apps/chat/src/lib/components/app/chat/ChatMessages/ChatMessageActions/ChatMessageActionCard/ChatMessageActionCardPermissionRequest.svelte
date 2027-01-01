@@ -10,16 +10,16 @@
 	import { BuiltInTool, ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
 	import { toolsStore } from '#lib/stores/index.ts';
 	import type { OutsideRequest } from '#lib/types/agentic.js';
+	import { REMOVALS_CHAT_LABEL, REMOVALS_CHAT_NOTE } from '#lib/utils/board/board-removals-words.ts';
 	import {
 		FENCE_ALWAYS_LABEL,
 		FENCE_ONCE_LABEL,
 		FENCE_REJECT_LABEL,
 		FENCE_UNFENCED_LABELS,
 		FENCE_UNFENCED_QUESTION,
-		fenceOutsideQuestion,
+		fenceCard,
 		fenceSettingsLine
 	} from '#lib/utils/fence-words.ts';
-	import { REMOVALS_CHAT_LABEL, REMOVALS_CHAT_NOTE } from '#lib/utils/board/board-removals-words.ts';
 	import { alwaysLabel, chatGrantLabel, EVERYTHING_LABEL, signedInLine, type SignedInUse,signedInWhy } from '#lib/utils/signed-in-access.ts';
 
 	interface Props {
@@ -57,7 +57,7 @@
 
 	// the shell has its own plain question: one folder, one decision (docs/plans/shell-fence.md section 7)
 	const isShell = $derived(toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND);
-	const fenceFolder = $derived(outside?.dirs[0] ?? outside?.paths[0] ?? '');
+	const fence = $derived(outside && isShell ? fenceCard(outside) : null);
 	// running code as the person: Allow once and a menu of two more answers (this chat, always); "always" is decided only after the plain-words question
 	const isCode = $derived(signedIn?.kind === 'code');
 	const chatLabel = $derived(signedIn ? chatGrantLabel(signedIn) : null);
@@ -66,10 +66,8 @@
 
 <ChatMessageActionCard icon={ShieldQuestion}>
 	{#snippet message()}
-		{#if outside && isShell}
-			<span class="font-semibold" data-testid="fence-question"
-				>{fenceOutsideQuestion(fenceFolder)}</span
-			>
+		{#if fence}
+			<span class="font-semibold" data-testid="fence-question">{fence.question}</span>
 		{:else if managed && isShell}
 			<span class="font-semibold" data-testid="unfenced-question">{FENCE_UNFENCED_QUESTION}</span>
 		{:else if outside}
@@ -104,6 +102,10 @@
 			</p>
 		{/if}
 
+		{#if fence?.note}
+			<p class="mb-3 text-caption text-muted-foreground" data-testid="fence-locked">{fence.note}</p>
+		{/if}
+
 		{#if managed && !signedIn}
 			<p class="mb-3 text-caption text-muted-foreground" data-testid="managed-note">
 				{#if toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND}
@@ -135,10 +137,10 @@
 				size="sm"
 				variant="outline"
 			>
-				{FENCE_ONCE_LABEL}
+				{fence?.once ?? FENCE_ONCE_LABEL}
 			</Button>
 
-			{#if outside.canRemember && outside.dirs.length > 0}
+			{#if outside.canRemember && outside.dirs.length > 0 && fence?.remember !== false}
 				<Button
 					class="max-md:min-h-11"
 					data-testid="outside-allow-folder"

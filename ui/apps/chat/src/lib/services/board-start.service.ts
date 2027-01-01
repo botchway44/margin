@@ -5,7 +5,9 @@
 import { readBoard, writeBoard } from './board.service';
 import { addTemplateNote, readBoardTemplate } from './board-template.service';
 import { describeError } from './store-error';
+import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+import type { ChatUploadedFile } from '#lib/types/index.ts';
 import { cleanElements, layoutFile } from '#lib/utils/board/board-clean.ts';
 import { parseBoardCommand } from '#lib/utils/board/board-command.ts';
 import { parseBoard } from '#lib/utils/board/board-file.ts';
@@ -53,9 +55,12 @@ export async function drawLayout(chat: string, layout: Json): Promise<void> {
 	});
 }
 
-/** `argument` is what was typed after `/board`: nothing for the empty board, or a template's name. */
-export async function startBoard(argument: string): Promise<void> {
-	const chat = sidePanel.boardChat;
+/** `argument` is what was typed after `/board`: nothing for the empty board, or a template's name. On the new-chat page the chat is made first (a board lives in a chat's
+ * folder), and `draft`, the words still in the message box, goes with it. */
+export async function startBoard(
+	argument: string,
+	draft?: { message: string; files: ChatUploadedFile[] }
+): Promise<void> {
 	const command = parseBoardCommand(`/board ${argument}`.trim());
 
 	if (!command) {
@@ -66,9 +71,12 @@ export async function startBoard(argument: string): Promise<void> {
 		return;
 	}
 
-	if (chat === null) return;
-
 	try {
+		const chat =
+			sidePanel.boardChat ??
+			conversationsStore.activeConversation?.id ??
+			(await conversationsStore.createConversation(undefined, draft));
+
 		if (command.template !== null) {
 			const template = await readBoardTemplate(command.template);
 

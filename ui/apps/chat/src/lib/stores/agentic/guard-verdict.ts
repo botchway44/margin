@@ -6,8 +6,8 @@
  * than the guard's timeout) the call is refused, reads and searches as well as writes. Kept apart from the store of the agentic loop so the rule
  * can be tested with a fake store (C-444 S2).
  */
-import type { FolderStatus, GuardAnswer } from '#lib/services/folder-guard.ts';
 import { unansweredReason } from '@margin/agent-core';
+import type { FolderStatus, GuardAnswer } from '#lib/services/folder-guard.ts';
 import type { OutsideRequest } from '#lib/types/index.ts';
 
 /** What the store says about one call that touches files. */
@@ -71,10 +71,13 @@ export async function judgeToolCall(request: GuardRequest): Promise<GuardOutcome
 
 	if (answer.verdict !== 'ask' || !request.confine) return { ...CLEAR, folder: from };
 
+	const lockedDirs = [...new Set(answer.paths.filter((p) => p.locked).map((p) => p.dir))];
+
 	return {
 		...CLEAR,
 		folder: from,
 		outside: {
+			...(lockedDirs.length ? { lockedDirs } : {}),
 			canRemember: answer.canRemember,
 			dirs: [...new Set(answer.paths.map((p) => p.dir))],
 			folder: where,

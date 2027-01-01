@@ -46,6 +46,9 @@ export const MAX_SOURCE_CHARS = 40_000;
 
 export type Built = { expectControl: boolean; ok: true; srcdoc: string } | { ok: false; reason: string };
 
+/** The page sets a colour of its own (CSS, an SVG attribute, a style or canvas property). */
+const PICKS_COLOURS = /(background|color)\s*[:=]|(fill|stroke)(Style)?\s*[:=]/i;
+
 /** The whole page for the frame: our policy first, then our code, then the model's cleaned page. */
 export function buildSrcdoc(source: string, options: { dark?: boolean } = {}): Built {
 	if (!source.trim()) return { ok: false, reason: 'The model sent an empty page.' };
@@ -56,12 +59,14 @@ export function buildSrcdoc(source: string, options: { dark?: boolean } = {}): B
 
 	const nonce = newNonce();
 	const parts = sanitizeParts(source, nonce);
+	// the model is not told the theme, so colours it picks are picked for a white page: in dark mode such a page gets white paper, a plain one stays dark
+	const paper = options.dark === true && PICKS_COLOURS.test(source);
 	const srcdoc = [
 		'<!doctype html>',
 		'<html><head>',
 		policyMetas(nonce),
 		'<meta charset="utf-8">',
-		`<style>${baseCss(options.dark === true)}</style>`,
+		`<style>${baseCss(options.dark === true && !paper)}${paper ? 'html{background:#fff}' : ''}</style>`,
 		`<script nonce="${nonce}">${REPORTER_JS}</script>`,
 		`<script nonce="${nonce}">${HELPERS_JS}</script>`,
 		parts.head,

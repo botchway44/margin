@@ -16,7 +16,7 @@ Each chat can have a whiteboard in the side panel, drawn with [Excalidraw](https
 A template gives the whiteboard a starting prompt and, optionally, a starter drawing. No template means a blank board.
 
 - `/board` and `/interview` in the `/` list name every template (shipped and yours).
-- `/interview [name]` adds that template's instructions to the chat's system message and does not open the board. `/board [name]` opens the Board tab and, with a name, also draws the starter layout on an empty board (never over a drawing) and adds the instructions.
+- `/interview [name]` adds that template's instructions to the chat's system message and does not open the board. `/board [name]` opens the Board tab and, with a name, also draws the starter layout on an empty board (never over a drawing) and adds the instructions. On a new chat, `/board` makes the chat first, then opens its board.
 
 | Name | For |
 |---|---|

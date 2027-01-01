@@ -177,8 +177,18 @@ def _folder_of(real: str) -> str:
     return real if os.path.isdir(real) else os.path.dirname(real) or "/"
 
 
+def _locked(shell: bool, folder: str, data_dir: Path, home: Path) -> dict[str, bool]:
+    """{"locked": True} for a folder the shell's fence never lets a command change, whatever the person answers (the home folder, `/`, a folder holding
+    Margin's data: fence_scope.safe_writable drops them). The card then says a command can only read there, instead of offering a change."""
+    if not shell:
+        return {}
+    from .fence_scope import safe_writable  # here, not at the top: fence_scope imports this module
+
+    return {} if safe_writable(Path(folder), data_dir, home) else {"locked": True}
+
+
 def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots: GuardRoots, granted: list[Path]) -> dict[str, object]:
-    """-> {verdict, paths: [{path, dir}], blocked: [path], canRemember}"""
+    """-> {verdict, paths: [{path, dir, locked?}], blocked: [path], canRemember}"""
     raw_paths = _candidates(tool, args)
     if raw_paths is None:
         return {"verdict": "allow", "paths": [], "blocked": [], "canRemember": False}
@@ -219,7 +229,7 @@ def check(tool: str, args: dict[str, object], *, folder: Path, home: Path, roots
             where = _folder_of(real)
             remember = remember and where != "/"
             if not any(item["path"] == real for item in ask):
-                ask.append({"path": real, "dir": where})
+                ask.append({"path": real, "dir": where, **_locked(shell, where, roots.data_dir, home)})
     if search and not any(isinstance(args.get(k), str) and str(args[k]).strip() for k in PATH_KEYS):
         walked.append(_real(folder))  # a search with no path starts in the opened folder
     link_reason = ""

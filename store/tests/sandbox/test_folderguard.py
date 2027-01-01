@@ -250,3 +250,24 @@ def test_an_opened_folder_given_by_a_link_still_counts_as_that_folder(world):
     grant_link = world["home"] / "other-link"
     grant_link.symlink_to(world["other"])
     assert run(world, "read_file", {"path": str(world["other"] / "secret.txt")}, grants=[str(grant_link)])["verdict"] == "allow"
+
+
+def test_a_shell_question_marks_a_folder_the_fence_never_opens(world):
+    """The home folder holds Margin's data folder, so the fence drops it even after "Allow once": the card must be told, not offer a write."""
+    (world["home"] / "note.txt").write_text("n")
+    home = str(world["home"].resolve())
+    got = run(world, "exec_shell_command", {"command": f"echo hi > {home}/new.txt"})
+    assert got["verdict"] == "ask"
+    assert got["paths"] == [{"path": f"{home}/new.txt", "dir": home, "locked": True}]
+
+
+def test_a_shell_question_about_an_ordinary_folder_is_not_marked(world):
+    target = world["other"].resolve()
+    got = run(world, "exec_shell_command", {"command": f"echo hi > {target}/new.txt"})
+    assert got["paths"] == [{"path": f"{target}/new.txt", "dir": str(target)}]
+
+
+def test_a_file_tool_question_is_not_marked(world):
+    """Only the shell is fenced this way: the file tools write through llama-server, whose own card is unchanged."""
+    got = run(world, "write_file", {"path": str(world["home"] / "new.txt")})
+    assert got["verdict"] == "ask" and "locked" not in got["paths"][0]

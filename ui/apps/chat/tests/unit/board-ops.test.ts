@@ -316,7 +316,36 @@ describe('the tools', () => {
 		const defs = buildBoardToolDefinitions();
 
 		expect(defs.map((d) => d.function.name)).toEqual(BOARD_TOOLS);
-		expect(BOARD_TOOLS).toEqual(['board_show', 'board_hide', 'board_read', 'board_edit', 'board_remove']);
+		expect(BOARD_TOOLS).toEqual([
+			'board_show',
+			'board_hide',
+			'board_read',
+			'board_edit',
+			'board_remove'
+		]);
 		expect(JSON.stringify(defs).length).toBeLessThan(4000);
+	});
+
+	// llama-server's grammar lets a model write the fields of a nested object only in the order the
+	// schema lists them (required ones first). A field listed before one already written is dropped.
+	it('list the fields of a board_edit operation in the order a model writes them', () => {
+		const edit = buildBoardToolDefinitions().find((d) => d.function.name === 'board_edit');
+		const { operations } = edit?.function.parameters?.properties as {
+			operations: { items: { properties: object; required: string[] } };
+		};
+		const order = [
+			...operations.items.required,
+			...Object.keys(operations.items.properties).filter(
+				(key) => !operations.items.required.includes(key)
+			)
+		];
+		const writable = (fields: string[]) =>
+			fields.every((f, i) => i === 0 || order.indexOf(fields[i - 1]) < order.indexOf(f));
+
+		expect(writable(['op', 'kind', 'from', 'to', 'label'])).toBe(true);
+		expect(writable(['op', 'kind', 'id', 'label', 'x', 'y', 'w', 'h'])).toBe(true);
+		expect(writable(['op', 'id', 'x', 'y'])).toBe(true);
+		expect(writable(['op', 'id', 'label'])).toBe(true);
+		expect(writable(['op', 'target', 'text'])).toBe(true);
 	});
 });

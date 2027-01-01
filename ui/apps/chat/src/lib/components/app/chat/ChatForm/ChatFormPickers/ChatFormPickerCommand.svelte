@@ -4,8 +4,10 @@
 		ChatFormPickerListItem,
 		ChatFormPickerPopover
 	} from '#lib/components/app/chat/index.ts';
+	import { KeyboardKey } from '#lib/enums/index.ts';
 	import { usePickerNavigation } from '#lib/hooks/use-picker-navigation.svelte.ts';
 	import type { ChatFormCommand } from '#lib/types/index.ts';
+	import { matchCommands } from '#lib/utils/chat-commands.ts';
 
 	/**
 	 * Slash-command picker; `query` (typed after `/`) filters the commands.
@@ -32,17 +34,12 @@
 		query
 	}: Props = $props();
 
-	const trimmedQuery = $derived((query ?? '').trim().toLowerCase());
-
-	const filteredCommands = $derived(
-		trimmedQuery
-			? commands.filter(
-					(c) =>
-						c.name.toLowerCase().includes(trimmedQuery) ||
-						c.description.toLowerCase().includes(trimmedQuery) ||
-						(c.keywords ?? []).some((k) => k.toLowerCase().includes(trimmedQuery))
-				)
-			: commands
+	const filteredCommands = $derived(matchCommands(commands, query ?? ''));
+	// the greyed-out command typed by its whole name: Enter stays in the box instead of sending it as a message
+	const namedDisabled = $derived(
+		filteredCommands.length === 1 &&
+			filteredCommands[0].disabled &&
+			filteredCommands[0].name === (query ?? '').trim().toLowerCase()
 	);
 
 	function firstEnabledIndex(): number {
@@ -97,6 +94,12 @@
 	}
 
 	export function handleKeydown(event: KeyboardEvent): boolean {
+		if (isOpen && namedDisabled && event.key === KeyboardKey.ENTER) {
+			event.preventDefault();
+
+			return true;
+		}
+
 		return nav.handleKeydown(event);
 	}
 </script>

@@ -47,11 +47,11 @@
 	} from '#lib/hooks/use-chat-form-voice.svelte.ts';
 	import { startBoard } from '#lib/services/board-start.service.ts';
 	import { startInterview } from '#lib/services/board-template.service.ts';
-	import { boardTemplateNames } from '#lib/stores/board-templates.svelte.ts';
 	import { signalInteractive } from '#lib/services/model-interactive.ts';
 	import { autoPinsCommand } from '#lib/services/pin-auto.service.ts';
 	import { onShortcut } from '#lib/shortcuts.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
+	import { boardTemplateNames } from '#lib/stores/board-templates.svelte.ts';
 	import {
 		chatStore,
 		conversationsStore,
@@ -65,7 +65,6 @@
 		voiceTranscriptsStore
 	} from '#lib/stores/index.ts';
 	import { projectsStore } from '#lib/stores/projects.svelte.ts';
-	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import type {
 		FileMentionEntry,
 		GetPromptResult,
@@ -213,7 +212,7 @@
 		boardTemplates: () => boardTemplateNames.names,
 		canCompact: () => chatStore.canCompact(conversationsStore.branchForCounts),
 		canEditSystemMessage: () => !!onSystemPromptClick && !systemMode,
-		canOpenBoard: () => sidePanel.boardChat !== null && !deviceStore.isMobile, // a phone has no side panel to open it in
+		canOpenBoard: () => !deviceStore.isMobile, // a phone has no side panel to open it in
 		// a phone picks in a drawer with its own search field, and a touch screen opens no
 		// typed pickers (see opensOnInput)
 		editsCwdInline: () => !deviceStore.isMobile && !deviceStore.isTouch,
@@ -239,7 +238,8 @@
 		onAutoPins: (argument: string) => void autoPinsCommand(argument),
 		onCompact: () => chatStore.compactConversation(),
 		onInterview: (argument: string) => void startInterview(argument),
-		onOpenBoard: (argument: string) => void startBoard(argument),
+		onOpenBoard: (argument: string) =>
+			void startBoard(argument, { files: uploadedFiles, message: value }),
 		onPin: (text: string) => void chatStore.pinFact(text),
 		onShowPins: () => void chatStore.showPinnedFacts(),
 		onSystemMessage: () => onSystemPromptClick?.({ files: uploadedFiles, message: value }),
@@ -321,7 +321,11 @@
 		(attachments && attachments.length > 0) || (uploadedFiles && uploadedFiles.length > 0)
 	);
 	// the things selected in the side panel wait above the box; with only them, Send still works (select and ask)
-	let askCount = $derived(showAskList && !systemMode ? askStore.count(askTarget(chatIdOnPage(page.route.id, page.params.id)).key) : 0);
+	let askCount = $derived(
+		showAskList && !systemMode
+			? askStore.count(askTarget(chatIdOnPage(page.route.id, page.params.id)).key)
+			: 0
+	);
 	let canSubmit = $derived(value.trim().length > 0 || hasAttachments || askCount > 0);
 	// while a voice message records, what is being said shows in the empty message box; once
 	// it stops, the text goes with the clip, as its transcript
