@@ -36,7 +36,14 @@ const exported: ExportedConversation = {
 	messages: [
 		message('root', null, ['m1'], { type: 'root' }),
 		message('m1', 'root', ['m2'], {
-			extra: [{ content: 'notes', name: 'a.txt', type: 'TEXT' } as unknown as DatabaseMessageExtra]
+			extra: [
+				{
+					content: 'notes',
+					name: 'a.txt',
+					origin: '/Users/someone/Documents/School/a.txt',
+					type: 'TEXT'
+				} as unknown as DatabaseMessageExtra
+			]
 		}),
 		message('m2', 'm1', ['m3', 'm4'], { role: 'assistant', toolCwd: '/home/me/project' }),
 		message('m3', 'm2', []),
@@ -74,6 +81,15 @@ describe('buildConversationTrace', () => {
 		const trace = buildConversationTrace(exported, { includeAttachments: true });
 
 		expect(trace.messages[0].extra).toHaveLength(1);
+	});
+
+	it('never carries the folder a dropped file came from, even with attachments', () => {
+		const trace = buildConversationTrace(exported, { includeAttachments: true });
+		const text = ConversationTransferService.serializeSessionToJsonl(trace);
+
+		expect(trace.messages[0].extra?.[0]).not.toHaveProperty('origin');
+		expect(trace.messages[0].extra?.[0]).toMatchObject({ content: 'notes', name: 'a.txt' });
+		expect(text).not.toContain('/Users/someone');
 	});
 
 	it('serializes to the Session Traces Format the Hub reads', () => {

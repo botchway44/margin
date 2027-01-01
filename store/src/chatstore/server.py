@@ -58,6 +58,7 @@
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
     GET  /api/memory/learned | POST /api/memory/learned-undo {run} | learned-answer {run, proposal, answer} | learned-remove {line} (need x-margin-ui)   what the scheduled consolidation changed in me/notes.md, Undo, and the answer to a proposed line (me_consolidate_routes.py)
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
+    GET  /api/chats/<id>/attachments | /api/chats/<id>/attachments/<messageId>/<index>   the files attached in ONE chat with the folder each was taken from when the desktop app recorded it, and one attachment's bytes read from its message (chat_attachments.py); need x-margin-ui, refused on the read channel
     GET  /api/workspaces | one?id= | files?id=&limit= | of?conv= | with-folder?path= ; POST /api/workspaces/create|promote|move|leave|delete|attach|detach   the Projects pages (workspace_routes.py); the POSTs need x-margin-ui
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into its chat folder (the first open does it too)
     GET  /api/conversations/<id>/messages?limit=&cursor=&through=   a page of the chat's CURRENT branch, newest end first: {items, nextCursor, hasMore, leaf, siblings, system} (chat_path.py)
@@ -129,7 +130,7 @@ from . import changes_routes
 from .changes import ChangeBook
 from .google import CHANGE_TOOLS, MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import board_routes, board_template_routes, browser_files_routes, browser_upload, catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, shell_start, tasks_routes, tree_routes, updates_routes, workspace_routes
+from . import board_routes, board_template_routes, browser_files_routes, browser_upload, catchup_routes, chat_attachments, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, shell_start, tasks_routes, tree_routes, updates_routes, workspace_routes
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
@@ -153,7 +154,7 @@ from .updates import Updates
 from .small_lane import SmallLane
 from .pagetoken import HEADER as TOKEN_HEADER, MESSAGE as TOKEN_MESSAGE, matches as token_matches
 from .sandbox import Sandbox, SandboxError
-from .memory_folders import chat_folders, describe_folders, legacy_folder
+from .memory_folders import folder_list as folder_list_of, folders_for_chat, legacy_folder
 from .memory_scopes import placement
 from .workspace import WorkspaceFile
 from .jobmoves import record_done, record_intent
@@ -481,6 +482,11 @@ def make_server(
                 return self._send(*pins_routes.get(pin_store, url.query, auto_pins))  # a chat's pins (pins.py); the first open moves the old pinnedFacts in
             if len(parts) == 4 and parts[:2] == ["api", "chats"] and parts[3] == "board":
                 return self._send(*board_routes.get(boards, parts[2]))  # a chat's whiteboard (board.py)
+            if len(parts) == 4 and parts[:2] == ["api", "chats"] and parts[3] == "attachments":
+                return None if self._token_refused() else self._send(*chat_attachments.get(store, parts[2], guard_home))  # the files dropped into ONE chat and where each came from (chat_attachments.py)
+            if len(parts) == 6 and parts[:2] == ["api", "chats"] and parts[3] == "attachments":
+                refused = None if self._token_refused() else chat_attachments.open_file(store, parts[2], parts[4], parts[5], self._serve_artifact)  # ONE attachment's bytes, read from the message (chat_attachments.py)
+                return None if refused is None else self._send(*refused)
             if len(parts) == 4 and parts[:2] == ["api", "chats"] and parts[3] == "browser-downloads":
                 return self._send(*browser_files_routes.get(chat_dirs, parts[2]))  # where each download of a chat came from (browser_files.py)
             if parts == ["api", "memory", "learned"]:
@@ -1466,7 +1472,7 @@ def make_server(
             `window` is the model's window in tokens (32k when missing).
             A GET that WRITES: it moves that chat's old folders (first open), copies the old notes into me/ and refreshes ME.md/CHAT.md."""
             if chat_dirs is None:
-                return self._send(200, {"text": "", "files": [], "parts": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None, "workspaceDir": None, "workspaceId": None, "project": False, "folderText": "", "folders": [], "allowed": [], "aliases": []})
+                return self._send(200, {"text": "", "files": [], "parts": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None, "workspaceDir": None, "workspaceId": None, "project": False, "folderText": "", "folders": [], "folderList": [], "allowed": [], "aliases": []})
             query = parse_qs(query_string)
             conv = query.get("conv", [None])[0]
             window = query.get("window", [""])[0]  # the model's window in tokens: the notes may use NOTES_SHARE of it (limits.py)
@@ -1484,15 +1490,18 @@ def make_server(
                 own_cwd = cwd if isinstance(cwd, str) else None
                 if conv is not None and chat_dirs.is_unplaced(conv):  # stored before workspaces: its own folder's description and old NOTES.md, as before (never the app-wide folder)
                     folder_text, folder_parts = legacy_folder(chat_dirs, own_cwd, notes_dir, guard_home)
+                    folder_list: list[dict[str, object]] = []
                 else:
-                    folder_text, folder_parts = describe_folders(chat_folders(chat_dirs, conv, own_cwd, guard_home), private=chat_dirs.root)
+                    start = query.get("start", [None])[0]
+                    folder_text, folder_parts = folders_for_chat(chat_dirs, ops, conv, own_cwd, guard_home, start)
+                    folder_list = folder_list_of(chat_dirs, conv, own_cwd, guard_home, start)
             except BadChatId:
                 return self._send(400, {"error": "bad conversation id"})
             used = [f"{p['scope']}/{p['file']}" for p in pieces if p["scope"] != "frame"]
             self._send(200, {"text": text, "files": used, "parts": pieces, "episodesDir": episodes, "memoryDir": str(chat_dirs.me),
                              "chatDir": str(chat_folder) if chat_folder else None, "dataDir": str(chat_dirs.root),
                              "workspaceDir": str(place.directory) if place.directory else None, "workspaceId": place.ws, "project": place.project,
-                             "folderText": folder_text, "folders": folder_parts,
+                             "folderText": folder_text, "folders": folder_parts, "folderList": folder_list,
                              # what the page's pre-check of a tool call may let through inside the data folder: the list the guard uses (guardscope.py; for a chat with no workspace the guard adds the opened folder's old notes)
                              "allowed": [str(p) for p in private_allowed(conv, own_cwd)] if conv is not None and data_root is not None else [str(chat_dirs.me)],
                              "aliases": [str(p) for p in data_aliases(chat_dirs.root)]})

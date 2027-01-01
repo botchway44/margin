@@ -11,8 +11,7 @@
 	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 	import RevealButton from '#lib/components/app/side-panel/RevealButton.svelte';
 	import RevealNotice from '#lib/components/app/side-panel/RevealNotice.svelte';
-	import { isRootId } from '#lib/services/chat-roots.service.ts';
-	import { ROOT_FILE_MAX } from '#lib/services/chat-roots.service.ts';
+	import { isPageFile, ROOT_FILE_MAX } from '#lib/services/chat-roots.service.ts';
 	import { artifactFetcher, type ArtifactRow, artifactUrl, fetchArtifact, openArtifactWindow, saveArtifactCopy } from '#lib/services/home.service.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
@@ -104,7 +103,7 @@
 		if (top !== null) scroller.scrollTop = top;
 	});
 
-	const ofRoot = $derived(isRootId(file.path));
+	const ofRoot = $derived(isPageFile(file.path));
 	/** the store serves at most 10 MB of an attached folder's file (a 404 above): there is no copy to save, so no button promises one */
 	const tooBigToSave = $derived(ofRoot && file.size > ROOT_FILE_MAX);
 

@@ -176,7 +176,7 @@ class AllowStore extends StoreClient {
 }
 
 function notesFor(folder: string | null): MemoryNotes {
-  return { text: "", folderText: "", episodesDir: null, dataDir: folder, allowed: [], aliases: [], project: false };
+  return { text: "", folderList: [], folderText: "", episodesDir: null, dataDir: folder, allowed: [], aliases: [], project: false };
 }
 
 function defFor(name: string): ToolDefinition {

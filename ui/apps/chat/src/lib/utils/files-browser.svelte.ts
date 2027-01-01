@@ -12,6 +12,7 @@
  */
 import { HOME, isRoot, OWN_ROOT, parentOf, pathOk, ROOT, rootParentOf, rootPathOk, spotOf, spotText } from './files-path.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
+import { type ChatAttachment, loadChatAttachments } from '#lib/services/chat-attachments.service.ts';
 import { type ChatDir, loadChatDir } from '#lib/services/chat-dir.service.ts';
 import { type ChatRoots, loadChatRoots, loadRootDir } from '#lib/services/chat-roots.service.ts';
 
@@ -35,6 +36,8 @@ export class FilesBrowser {
 	detached = $state(false);
 	/** the last answer for `path`; null until it comes (the skeleton shows) */
 	dir = $state<ChatDir | null>(null);
+	/** the files dropped into this chat (with the folder each came from), for "Dropped into this chat"; null until read, and left as it was when the store did not answer */
+	drops = $state<ChatAttachment[] | null>(null);
 	failed = $state(false);
 	/** the folder the person was in is gone: the one above it is shown, with a line saying so */
 	gone = $state(false);
@@ -54,13 +57,14 @@ export class FilesBrowser {
 	roots = $state<ChatRoots | null>(null);
 	/** the last "Show hidden" change could not be read: the switch stays as it was, and says so */
 	switchFailed = $state(false);
+
 	view = $state<FilesView>(savedView());
 
 	private reads = 0;
 
-	/** the chat has folders besides its own (attached ones, or a working folder outside it): "This chat" is a list of them, and the path bar starts there. Known once the list was read. */
+	/** the chat has folders besides its own (attached ones, or a working folder outside it) or files dropped into it: "This chat" is a list of them, and the path bar starts there. Known once the list was read. */
 	get hasHome(): boolean {
-		return this.roots?.roots.some((r) => !r.own) ?? false;
+		return (this.roots?.roots.some((r) => !r.own) ?? false) || (this.drops?.length ?? 0) > 0;
 	}
 
 	/** The label of the attached folder on screen (its key), for the path bar. */
@@ -98,9 +102,13 @@ export class FilesBrowser {
 
 		if (chat === null) return;
 
-		const listed = await loadChatRoots(chat);
+		const [listed, dropped] = await Promise.all([loadChatRoots(chat), loadChatAttachments(chat)]);
 
-		if (listed !== null && this.chat === chat) this.roots = listed;
+		if (this.chat !== chat) return;
+
+		if (listed !== null) this.roots = listed;
+
+		if (dropped !== null) this.drops = dropped;
 	}
 
 	/** Reads the folder on screen; `quiet` (the 15 s poll, the switch) keeps the rows that are shown while it reads. 'dropped': the answer was for something no longer on screen. */
@@ -118,9 +126,11 @@ export class FilesBrowser {
 		const root = this.root;
 
 		if (root === HOME) {
-			const listed = await loadChatRoots(chat);
+			const [listed, dropped] = await Promise.all([loadChatRoots(chat), loadChatAttachments(chat)]);
 
 			if (this.chat !== chat || this.root !== HOME || read !== this.reads) return 'dropped';
+
+			if (dropped !== null) this.drops = dropped;
 
 			if (listed === null) {
 				this.failed = this.roots === null;
@@ -215,6 +225,7 @@ export class FilesBrowser {
 		this.chat = id;
 		this.root = OWN_ROOT;
 		this.roots = null;
+		this.drops = null;
 		this.detached = false;
 		this.path = ROOT;
 		this.hidden = false;
@@ -292,14 +303,16 @@ export class FilesBrowser {
 
 		if (chat === null) return;
 
-		const listed = await loadChatRoots(chat);
+		const [listed, dropped] = await Promise.all([loadChatRoots(chat), loadChatAttachments(chat)]);
 
 		// (not tied to the read count: the 15 s poll may read the same list meanwhile; what matters is that the person has not gone anywhere)
 		if (this.chat !== chat || this.root !== HOME) return;
 
 		if (listed !== null) this.roots = listed;
 
-		if (listed !== null && listed.roots.some((r) => !r.own)) {
+		if (dropped !== null) this.drops = dropped;
+
+		if (listed !== null && (listed.roots.some((r) => !r.own) || (dropped?.length ?? 0) > 0)) {
 			this.failed = false;
 
 			return;

@@ -57,7 +57,9 @@ def test_another_chat_in_the_same_workspace_is_never_in_the_request(served: Serv
     request = served.request_for(w.chats["alpha"])
     assert w.facts["alpha"]["marker"] + "-other" not in request  # the neighbour's progress.md
     assert w.facts["alpha"]["marker"] + "-notebook-other" not in request
-    assert w.other_chat["alpha"] not in request
+    # owner Q6 (C-503): the neighbour's TITLE is told on purpose, in the folder list's one "Other chats" line (its name here is its id); nothing else of it is
+    named = [line for line in request.split("\n") if w.other_chat["alpha"] in line]
+    assert len(named) == 1 and named[0].startswith("Other chats in this project")
 
 
 def test_a_chat_with_no_project_carries_neither_project(served: Served):

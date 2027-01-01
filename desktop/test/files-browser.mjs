@@ -11,6 +11,7 @@
 //   - at 768 the targets are at least 44px; at every width scrollWidth <= clientWidth.
 //   - C-497 (after the widths): a chat with a folder attached to its project plus a working folder outside it opens on "This chat": Made in this chat (no machine path), Attached folders (~/ path),
 //     Working folder; the attached folder is entered one level at a time (dotfiles and .git listed like any row, no Show hidden), a file opens as the tab @root/<chat>/<key>/<file>, and "This chat" goes back.
+//   - C-498: files dropped into a chat (message attachments) are listed under "Dropped into this chat" with their folder and ~/ path ("Path not recorded" for an older one), open in the same viewers as the tab @drop/<chat>/<message>/<index>, and Back returns.
 import { electron } from './helpers/launch.mjs';
 import { activeTab, openTabs, openView } from './helpers/panel.mjs';
 import { fetchPageToken } from './helpers/page-token.mjs';
@@ -299,6 +300,39 @@ try {
 		check('C-497: no horizontal overflow on the list', (await overflow()) <= 0);
 		fs.rmSync(attached, { recursive: true, force: true });
 		fs.rmSync(outside, { recursive: true, force: true });
+	}
+
+	// ---- C-498: files dropped into the chat are listed on "This chat" with where they came from, open in the viewers, and go back
+	{
+		const conv = await seed('drops');
+		const [got] = await post('/api/conversations/get', { ids: [conv] });
+		const base = { convId: conv, role: 'user', type: 'text', children: [], timestamp: Date.now() - 1000 };
+		const mid = id();
+
+		await post('/api/messages/put', { docs: [{ ...base, id: mid, content: 'with files', extra: [
+			{ type: 'TEXT', name: 'dropped-note.md', size: 22, content: '# dropped note words\n', origin: '/Volumes/Drop/School/dropped-note.md' },
+			{ type: 'TEXT', name: 'older.txt', size: 9, content: 'old words' },
+			{ type: 'IMAGE', name: 'dropped.png', size: PNG.length, base64Url: `data:image/png;base64,${PNG.toString('base64')}` }
+		], parent: null }] });
+		check('C-498: the message with the dropped files was stored', got !== undefined && typeof mid === 'string');
+
+		await setViewport(app, page, 1440, 900, 600);
+		await go(`#/chat/${conv}`, true);
+		await openFiles();
+		check('C-498: the list "This chat" has the section "Dropped into this chat" with three rows', await until(async () => (await page.getByTestId('files-section-drops').count()) === 1 && (await page.getByTestId('files-drop').count()) === 3));
+		const where = await page.getByTestId('files-drop-where').allTextContents();
+
+		check(`C-498: a recorded file shows its folder and path (a path in the home folder shows as ~/..., the store tests prove it; the stack's home is not this machine's), an older one says "Path not recorded" (${where.join(' | ')})`, where.some((t) => t === 'School · /Volumes/Drop/School/dropped-note.md') && where.filter((t) => t === 'Path not recorded').length === 2);
+		check('C-498: no horizontal overflow with the section', (await overflow()) <= 0);
+		if (process.env.FILES_SHOT) await page.screenshot({ path: process.env.FILES_SHOT }); // optional: a picture of the home screen with the section
+		await page.locator('[data-testid=files-drop]', { hasText: 'dropped-note.md' }).click();
+		await page.getByTestId('artifact-viewer').waitFor({ timeout: 10000 });
+		check('C-498: the file opens in the same viewer with its words, as the tab @drop/<chat>/<message>/<index>', (await until(async () => (await page.getByTestId('artifact-viewer').textContent()).includes('dropped note words'))) && (await until(async () => (await records())[conv]?.tabs?.some((t) => t.kind === 'file' && t.path.startsWith(`@drop/${conv}/${mid}/`)))));
+		await page.getByRole('button', { name: 'Back to the files' }).click();
+		check('C-498: back returns to the list with the section', await until(async () => (await page.getByTestId('files-drop').count()) === 3));
+		await page.locator('[data-testid=files-drop]', { hasText: 'dropped.png' }).click();
+		check('C-498: the picture opens as a picture', await until(async () => (await page.locator('[data-testid=artifact-viewer] img').count()) > 0, 15000));
+		await page.getByRole('button', { name: 'Back to the files' }).click();
 	}
 
 	const phone = await seed('phone390');
