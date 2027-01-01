@@ -48,7 +48,7 @@ function setup(overrides = {}) {
 
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
-test('a download is saved under a random .part name in the app staging folder, never the real Downloads folder', () => {
+test('a download is first written under a random .part name in the app staging folder, not straight into Downloads', () => {
 	const { dl, staging } = setup();
 	const item = fakeItem();
 
@@ -267,4 +267,53 @@ test('who a download belongs to: the chat whose tool call made it; else the owne
 	assert.equal(chatFor({ driving: null, hidden: true, front: true, owner: ':job' }), null); // a scheduled job's tab is nobody's
 	assert.equal(chatFor({ driving: null, hidden: true, front: true, owner: 'chat-b' }), null); // a hidden tab is nobody's
 	assert.equal(chatFor({ driving: null, hidden: false, front: true, owner: '' }), null);
+});
+
+const done = async (dl, item) => { item.finish(); await dl.settle('chat-1', 0, { graceMs: 0 }); };
+
+test('a finished download is also saved in the person\'s Downloads folder', async () => {
+	const userDir = tmp();
+	const flagged = [];
+	const { dl } = setup({ options: { userDir, quarantine: async (file) => { flagged.push(file); } } });
+	const item = fakeItem();
+
+	dl.handle(item, { chat: 'chat-1' });
+	await done(dl, item);
+	assert.equal(fs.readFileSync(path.join(userDir, 'report.csv'), 'utf8'), 'a,b\n1,2\n');
+	assert.deepEqual(flagged, [path.join(userDir, 'report.csv')]);
+});
+
+test('Downloads: a taken name gets a number, a link is never followed, and a page name cannot leave the folder', async () => {
+	const userDir = tmp();
+	const outside = path.join(tmp(), 'secret.txt');
+
+	fs.writeFileSync(path.join(userDir, 'report.csv'), 'mine');
+	fs.symlinkSync(outside, path.join(userDir, 'report (2).csv'));
+	const { dl } = setup({ options: { userDir, quarantine: async () => {} } });
+
+	for (const filename of ['report.csv', '../../.evil.sh']) {
+		const item = fakeItem({ filename });
+
+		dl.handle(item, { chat: 'chat-1' });
+		await done(dl, item);
+	}
+
+	assert.equal(fs.readFileSync(path.join(userDir, 'report.csv'), 'utf8'), 'mine');
+	assert.ok(!fs.existsSync(outside));
+	assert.deepEqual(fs.readdirSync(userDir).sort(), ['evil.sh', 'report (2).csv', 'report (3).csv', 'report.csv']);
+});
+
+test('Downloads gets the file even when the chat\'s own caps refuse it, and a cancelled download puts nothing there', async () => {
+	const userDir = tmp();
+	const { dl } = setup({ saveTo: async () => ({ ok: false, refused: 'not saved: this chat\'s downloads are over 500 MB' }), options: { userDir, quarantine: async () => {} } });
+	const kept = fakeItem();
+
+	dl.handle(kept, { chat: 'chat-1' });
+	await done(dl, kept);
+	const dropped = fakeItem({ filename: 'half.csv' });
+
+	dl.handle(dropped, { chat: 'chat-1' });
+	dropped.cancel();
+	await dl.settle('chat-1', 0, { graceMs: 0 });
+	assert.deepEqual(fs.readdirSync(userDir), ['report.csv']);
 });
