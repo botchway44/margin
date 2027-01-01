@@ -56,22 +56,25 @@ export function buildBoardToolDefinitions(): OpenAIToolDefinition[] {
 				operations: {
 					description: 'The operations, in order',
 					items: {
+						// This order is a rule, not a style: llama-server lets the model write these only in the order listed, so do not sort them.
+						/* eslint-disable perfectionist/sort-objects */
 						properties: {
-							from: id('An arrow or line: the id of the shape it starts at'),
-							h: number('Height'),
+							op: id('add, move, relabel or note'),
+							kind: id(`add: ${Object.keys(ADD_KINDS).join(', ')}`),
 							id: id(
 								'A short id for what you add (letters, digits, _ and -), or the id of the element to change'
 							),
-							kind: id(`add: ${Object.keys(ADD_KINDS).join(', ')}`),
-							label: id('The words inside the shape, or on the arrow'),
-							op: id('add, move, relabel or note'),
-							target: id('note: the id of the element the note is about'),
-							text: id('note: the words of the note'),
+							from: id('An arrow or line: the id of the shape it starts at'),
 							to: id('An arrow or line: the id of the shape it ends at'),
-							w: number('Width'),
+							label: id('The words inside the shape, or on the arrow'),
 							x: number('Left edge (move: the new place)'),
-							y: number('Top edge (move: the new place)')
+							y: number('Top edge (move: the new place)'),
+							w: number('Width'),
+							h: number('Height'),
+							target: id('note: the id of the element the note is about'),
+							text: id('note: the words of the note')
 						},
+						/* eslint-enable perfectionist/sort-objects */
 						required: ['op'],
 						type: JsonSchemaType.OBJECT
 					},

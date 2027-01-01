@@ -17,6 +17,8 @@ export interface GuardPath {
 	path: string;
 	/** The folder "always allow" would save (the path itself when it is a folder). */
 	dir: string;
+	/** The shell's fence never lets a command change this folder, whatever the person answers. */
+	locked?: boolean;
 }
 
 export interface GuardAnswer {
@@ -76,7 +78,11 @@ export function parseGuardAnswer(body: object | null): GuardAnswer | null {
 	if (Array.isArray(body.paths)) {
 		for (const item of body.paths) {
 			if (isRecord(item) && typeof item.path === 'string' && typeof item.dir === 'string') {
-				paths.push({ dir: item.dir, path: item.path });
+				paths.push({
+					dir: item.dir,
+					path: item.path,
+					...(item.locked === true ? { locked: true } : {})
+				});
 			}
 		}
 	}

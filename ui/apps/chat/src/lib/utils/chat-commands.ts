@@ -119,3 +119,21 @@ export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[]
 		}
 	];
 }
+
+/** The commands the list shows for the words typed after `/`. A greyed-out command typed by its whole name is shown alone, so Enter never runs a different one. */
+export function matchCommands(commands: ChatFormCommand[], query: string): ChatFormCommand[] {
+	const words = query.trim().toLowerCase();
+
+	if (!words) return commands;
+
+	const named = commands.find((c) => c.name.toLowerCase() === words);
+
+	if (named?.disabled) return [named];
+
+	return commands.filter(
+		(c) =>
+			c.name.toLowerCase().includes(words) ||
+			c.description.toLowerCase().includes(words) ||
+			(c.keywords ?? []).some((k) => k.toLowerCase().includes(words))
+	);
+}

@@ -100,6 +100,20 @@ describe('the page we build around the model text', () => {
 		expect(srcdocOf('<p>a</p>', true)).toContain('color-scheme: dark');
 		expect(srcdocOf('<p>a</p>', false)).toContain('color-scheme: light');
 	});
+
+	// the model is not told the theme: colours it picks are picked for white, and vanished in dark mode
+	it.each([
+		'<style>.w { background:#eef }</style><div class="w">cat</div>',
+		'<p style="color:#444">a note</p>',
+		'<svg><line stroke="#222" x2="9"/></svg>',
+		'<div id="d">a</div><script>document.getElementById("d").style.backgroundColor = "#fff"</script>'
+	])('puts a page that picks its own colours on white in dark mode: %s', (source) => {
+		const dark = srcdocOf(source, true);
+
+		expect(dark).toContain('color-scheme: light');
+		expect(dark).toContain('html{background:#fff}');
+		expect(srcdocOf(source, false)).not.toContain('html{background:#fff}');
+	});
 });
 
 describe('every attack page is blocked or taken apart', () => {

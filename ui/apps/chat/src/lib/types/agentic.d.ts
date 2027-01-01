@@ -79,6 +79,8 @@ export interface OutsideRequest {
 	/** "Always allow this folder" is offered (the store decides: never for the shell or the whole disk). */
 	canRemember: boolean;
 	paths: string[];
+	/** Of `dirs`, those the shell's fence never lets a command change. Absent when there are none. */
+	lockedDirs?: string[];
 }
 
 export interface PendingPermissionRequest {
