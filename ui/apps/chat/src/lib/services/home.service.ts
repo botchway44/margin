@@ -7,6 +7,7 @@ import { type CatchupState, getCatchup } from './catchup.service';
 import { fetchRootFile, isRootId, parseRootId, rootFileUrl } from './chat-roots.service';
 import { STORE_URL } from './remote-db';
 import { listNeeds, type NeedsListing, type UpdatesListing } from './updates.service';
+import { createSlotsReader } from '#lib/services/slots.service.ts';
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
 import { scheduleText } from '#lib/utils/schedule-label.ts';
 import type { JobRow, RunRow } from '#lib/utils/schedule-tool.ts';
@@ -34,7 +35,9 @@ export interface ArtifactRow {
 export function artifactUrl(path: string): string {
 	const ref = parseRootId(path);
 
-	return ref === null ? `${STORE_URL}/api/artifacts/file?path=${encodeURIComponent(path)}` : rootFileUrl(ref);
+	return ref === null
+		? `${STORE_URL}/api/artifacts/file?path=${encodeURIComponent(path)}`
+		: rootFileUrl(ref);
 }
 
 /** The bytes of one artifact, whichever folder it is in: a chat's or the sandbox's file by its address, a file of an attached folder with the page token. */
@@ -43,7 +46,9 @@ export function fetchArtifact(path: string, signal: AbortSignal): Promise<Respon
 }
 
 /** Fetches for `url` (an `artifactUrl`), with what it needs: the page token for an attached folder's file. For viewers that fetch an address themselves. */
-export function artifactFetcher(path: string): (url: string, init: { signal: AbortSignal }) => Promise<Response> {
+export function artifactFetcher(
+	path: string
+): (url: string, init: { signal: AbortSignal }) => Promise<Response> {
 	return (_url, init) => fetchArtifact(path, init.signal);
 }
 
@@ -117,15 +122,34 @@ async function json<T>(url: string): Promise<T | null> {
 	}
 }
 
+const readSlots = createSlotsReader();
+
 export async function loadHome(): Promise<HomeSnapshot> {
-	const [jobs, updates, tasks, chats, pinned, sandbox, slots, approver, health, artifacts, catchup, needs] = await Promise.all([
+	const [
+		jobs,
+		updates,
+		tasks,
+		chats,
+		pinned,
+		sandbox,
+		slots,
+		approver,
+		health,
+		artifacts,
+		catchup,
+		needs
+	] = await Promise.all([
 		json<{ jobs: HomeSnapshot['jobs'] }>(`${STORE_URL}/api/schedule`),
 		json<UpdatesListing>(`${STORE_URL}/api/updates?limit=${HOME_UPDATES}`),
 		json<{ tasks: TaskRow[] }>(`${STORE_URL}/api/tasks?open=1`),
-		json<Page<HomeChat>>(`${STORE_URL}/api/conversations?order=lastModified&desc=1&limit=${HOME_CHATS}&runs=0&archived=0`),
-		json<Page<HomeChat>>(`${STORE_URL}/api/conversations?only=pinned&limit=${HOME_PINNED}&runs=0&archived=0`),
+		json<Page<HomeChat>>(
+			`${STORE_URL}/api/conversations?order=lastModified&desc=1&limit=${HOME_CHATS}&runs=0&archived=0`
+		),
+		json<Page<HomeChat>>(
+			`${STORE_URL}/api/conversations?only=pinned&limit=${HOME_PINNED}&runs=0&archived=0`
+		),
 		json<{ dockerUp: boolean; mode: string }>(`${STORE_URL}/api/sandbox`),
-		json<{ is_processing?: boolean }[]>('/slots'),
+		readSlots().catch(() => null),
 		json<{ public: string | null }>(`${STORE_URL}/api/schedule/approver`),
 		json<{ ok: boolean }>(`${STORE_URL}/health`),
 		json<{ files: ArtifactRow[] }>(`${STORE_URL}/api/artifacts`),
@@ -151,7 +175,11 @@ export async function loadHome(): Promise<HomeSnapshot> {
 		jobs: jobs?.jobs ?? null,
 		model: Array.isArray(slots) ? { busy: slots.some((s) => s.is_processing) } : null,
 		needs,
-		pinned: pinned ? [...pinned.items].sort((a, b) => (b.pinnedAt ?? b.lastModified) - (a.pinnedAt ?? a.lastModified)) : null,
+		pinned: pinned
+			? [...pinned.items].sort(
+					(a, b) => (b.pinnedAt ?? b.lastModified) - (a.pinnedAt ?? a.lastModified)
+				)
+			: null,
 		sandbox,
 		store: health?.ok === true,
 		tasks: tasks?.tasks ?? null,
@@ -184,23 +212,81 @@ export function activity(snap: HomeSnapshot): ActivityItem[] {
 
 	for (const task of snap.tasks ?? []) {
 		if (task.status === 'input')
-			items.push({ excerpt: task.note, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'input', label: `Needs your input${from(task.source)}`, needsYou: true, task, time: task.updated, title: task.title });
+			items.push({
+				excerpt: task.note,
+				href: `#/tasks/${task.id}`,
+				id: `task-${task.id}`,
+				kind: 'input',
+				label: `Needs your input${from(task.source)}`,
+				needsYou: true,
+				task,
+				time: task.updated,
+				title: task.title
+			});
 		else if (task.status === 'review')
-			items.push({ excerpt: task.note, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'review', label: `For you to review${from(task.source)}`, needsYou: true, task, time: task.updated, title: task.title });
+			items.push({
+				excerpt: task.note,
+				href: `#/tasks/${task.id}`,
+				id: `task-${task.id}`,
+				kind: 'review',
+				label: `For you to review${from(task.source)}`,
+				needsYou: true,
+				task,
+				time: task.updated,
+				title: task.title
+			});
 		else if (task.status === 'todo' || task.status === 'doing')
-			items.push({ excerpt: task.details, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'working', label: `${task.status === 'doing' ? 'Working on it' : 'On my list'}${from(task.source)}`, needsYou: false, task, time: task.updated, title: task.title });
+			items.push({
+				excerpt: task.details,
+				href: `#/tasks/${task.id}`,
+				id: `task-${task.id}`,
+				kind: 'working',
+				label: `${task.status === 'doing' ? 'Working on it' : 'On my list'}${from(task.source)}`,
+				needsYou: false,
+				task,
+				time: task.updated,
+				title: task.title
+			});
 	}
 
 	for (const job of snap.jobs ?? [])
 		if (!job.approved)
-			items.push({ excerpt: job.prompt, href: `#/scheduled/${job.id}`, id: `job-${job.id}`, kind: 'approve', label: `Needs your approval · ${scheduleText(job.schedule)}`, needsYou: true, time: job.lastRun ?? Date.now() / 1000, title: job.name });
+			items.push({
+				excerpt: job.prompt,
+				href: `#/scheduled/${job.id}`,
+				id: `job-${job.id}`,
+				kind: 'approve',
+				label: `Needs your approval · ${scheduleText(job.schedule)}`,
+				needsYou: true,
+				time: job.lastRun ?? Date.now() / 1000,
+				title: job.name
+			});
 
 	for (const item of snap.updates?.items ?? [])
 		if (!item.read && !/^(Ready for your review|Needs your input):/.test(item.title))
-			items.push({ excerpt: item.body, href: `#/home?update=${item.id}`, id: `update-${item.id}`, kind: 'update', label: `Update · ${item.jobName}`, needsYou: true, time: item.time, title: item.title });
+			items.push({
+				excerpt: item.body,
+				href: `#/home?update=${item.id}`,
+				id: `update-${item.id}`,
+				kind: 'update',
+				label: `Update · ${item.jobName}`,
+				needsYou: true,
+				time: item.time,
+				title: item.title
+			});
 
 	for (const file of snap.artifacts ?? [])
-		items.push({ artifact: file, excerpt: file.preview, href: `#/home?artifact=${encodeURIComponent(file.path)}`, id: `file-${file.path}`, kind: 'file', label: 'File', needsYou: false, time: file.modified, title: file.name });
+		items.push({
+			artifact: file,
+			excerpt: file.preview,
+			href: `#/home?artifact=${encodeURIComponent(file.path)}`,
+			id: `file-${file.path}`,
+			kind: 'file',
+			label: 'File',
+			needsYou: false,
+			time: file.modified,
+			title: file.name
+		});
 
 	return items.sort((a, b) => Number(b.needsYou) - Number(a.needsYou) || b.time - a.time);
 }

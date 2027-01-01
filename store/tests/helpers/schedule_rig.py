@@ -70,6 +70,9 @@ class FakeModel(ThreadingHTTPServer):
     def __init__(self, replies):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(handler):  # noqa: N805  /slots: is anyone else using the model?
+                if handler.path != "/slots":  # no /metrics here, like a llama-server started without --metrics
+                    handler.send_error(404)
+                    return
                 data = json.dumps(
                     [{"id": 0, "is_processing": bool(self.busy())}]
                 ).encode()

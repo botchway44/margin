@@ -1,22 +1,17 @@
+import { createSlotsReader, type Slot } from '#lib/services/slots.service.ts';
+
 /**
  * What the chat model is doing right now, sampled once a second from llama-server's /slots: tokens written per
  * second (from each slot's decoded-token count) and how much of its context the current prompt fills. Sampling runs
  * only while something on screen is watching (watch() returns the function that stops watching).
  */
-interface Slot {
-	id_task?: number;
-	is_processing?: boolean;
-	n_ctx?: number;
-	n_prompt_tokens?: number;
-	next_token?: { n_decoded?: number }[];
-}
-
 export interface ActivityPoint {
 	time: number;
 	value: number;
 }
 
 const WINDOW_SECONDS = 120;
+const readSlots = createSlotsReader();
 
 class ModelActivity {
 	busy = $state(false);
@@ -50,11 +45,7 @@ class ModelActivity {
 		let slots: Slot[];
 
 		try {
-			const response = await fetch('/slots', { signal: AbortSignal.timeout(900) });
-
-			if (!response.ok) throw new Error(String(response.status));
-
-			slots = await response.json();
+			slots = await readSlots(900);
 			this.reachable = true;
 		} catch {
 			this.reachable = false;
@@ -73,7 +64,8 @@ class ModelActivity {
 			const task = slot.id_task ?? -1;
 			const before = this.last.get(i);
 
-			if (before && slot.is_processing) written += before.task === task ? Math.max(0, decoded - before.decoded) : decoded;
+			if (before && slot.is_processing)
+				written += before.task === task ? Math.max(0, decoded - before.decoded) : decoded;
 
 			this.last.set(i, { decoded, task });
 
@@ -84,7 +76,10 @@ class ModelActivity {
 		this.busy = slots.some((s) => s.is_processing);
 		this.value = Math.round((written / elapsed) * 10) / 10;
 		this.context = context;
-		this.points = [...this.points.filter((p) => p.time > now - WINDOW_SECONDS), { time: now, value: this.value }];
+		this.points = [
+			...this.points.filter((p) => p.time > now - WINDOW_SECONDS),
+			{ time: now, value: this.value }
+		];
 	}
 }
 

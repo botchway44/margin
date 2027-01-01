@@ -6,11 +6,12 @@ from unittest.mock import patch
 
 import pytest
 
-from chatstore.model_activity import _get_slots, ModelActivity
+from chatstore.model_activity import ModelActivity
+from chatstore.model_slots import SlotsReader
 
 
-def test_get_slots_normal():
-    """_get_slots returns the list from a server that responds with a JSON array."""
+def test_fetch_slots_normal():
+    """SlotsReader.fetch_slots returns the list from a server that responds with a JSON array."""
     payload = [{"id_task": 1, "is_processing": True}, {"id_task": 2, "is_processing": False}]
 
     class Handler(BaseHTTPRequestHandler):
@@ -28,15 +29,15 @@ def test_get_slots_normal():
     t = __import__("threading").Thread(target=server.handle_request, daemon=True)
     t.start()
     try:
-        result = _get_slots(f"http://127.0.0.1:{port}")
+        result = SlotsReader(f"http://127.0.0.1:{port}").fetch_slots()
         assert result == payload
     finally:
         server.server_close()
         t.join(timeout=5)
 
 
-def test_get_slots_bad_input():
-    """_get_slots returns [] when the server responds with a non-list JSON value."""
+def test_fetch_slots_bad_input():
+    """SlotsReader.fetch_slots returns [] when the server responds with a non-list JSON value."""
     payload = {"error": "not a list"}
 
     class Handler(BaseHTTPRequestHandler):
@@ -54,7 +55,7 @@ def test_get_slots_bad_input():
     t = __import__("threading").Thread(target=server.handle_request, daemon=True)
     t.start()
     try:
-        result = _get_slots(f"http://127.0.0.1:{port}")
+        result = SlotsReader(f"http://127.0.0.1:{port}").fetch_slots()
         assert result == []
     finally:
         server.server_close()

@@ -36,10 +36,11 @@ from urllib.parse import urlparse
 
 from .model_health import ModelHealth, server_words
 from .model_retry import ModelRetry
+from .model_slots import SlotsReader
 
 IDLE_SECONDS = 20  # how long the person must have been quiet before background work starts again
 
-SlotState = Literal["free", "busy", "unknown"]
+SlotState = Literal["free", "busy", "unknown", "asleep"]
 
 
 class ModelCancelled(Exception):
@@ -84,6 +85,7 @@ class ModelGate:
         self.listeners: list[Callable[[], None]] = []  # called each time the person starts using the model (server.py cancels the small-model work of "Learn from my chats")
         self._calls: set[_Call] = set()
         self._lock = threading.Lock()
+        self.slots = SlotsReader(self.url)
         self.health = ModelHealth(self.url, self, clock)  # the one answer to "is the model really working?" (model_health.py)
         self.retry = ModelRetry(self.health, clock, paused=lambda: self.switching())  # the bounded re-checks when it fails (model_retry.py, C-172)
 
@@ -107,19 +109,18 @@ class ModelGate:
         last = self._last
         return last is not None and self.clock() - last < self.idle_seconds
 
-    def slot_state(self, timeout: float = 1.5) -> SlotState:
+    def slot_state(self) -> SlotState:
         try:
-            with urllib.request.urlopen(f"{self.url}/slots", timeout=timeout) as response:
-                slots = json.load(response)
+            slots = self.slots.read()
         except (OSError, ValueError):
             return "unknown"
-        if not isinstance(slots, list):
-            return "unknown"
+        if slots is None:
+            return "asleep"
         return "busy" if any(isinstance(s, dict) and s.get("is_processing") for s in slots) else "free"
 
     def is_free(self) -> bool:
-        """True when background work may start: no model switch is under way, the person has been idle and llama-server says no slot is working."""
-        return not self.switching() and not self.person_active() and self.slot_state() == "free"
+        """True when background work may start: no model switch is under way, the person has been idle and no slot is working. A sleeping model counts: real work may wake it."""
+        return not self.switching() and not self.person_active() and self.slot_state() in ("free", "asleep")
 
     def chat(self, body: dict, timeout: float) -> dict:
         """POST a streamed /v1/chat/completions and return the assembled message. Raises ModelCancelled when interactive() closed it."""

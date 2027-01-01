@@ -171,7 +171,7 @@ class AgentRunner:
         silent_since: float | None = None
         while True:
             free_state = self.gate.slot_state() if not self.gate.person_active() else "busy"
-            if free_state == "free":
+            if free_state in ("free", "asleep"):
                 break
             silent_since = (silent_since if silent_since is not None else self.clock()) if free_state == "unknown" else None
             if silent_since is not None and self.clock() - silent_since >= UNREACHABLE_SECONDS:

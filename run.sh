@@ -66,7 +66,7 @@ MODEL_SOURCE=""   # bound (MODEL_FILE) | env (MODEL) | legacy (the old LM Studio
 if [ -f "$SERVER_ENV" ]; then
   while IFS='=' read -r key value || [ -n "$key" ]; do  # `|| [ -n "$key" ]`: the last line counts even without a final newline
     case "$key" in
-      CONTEXT|CACHE_TYPE|GPU_LAYERS|PARALLEL|FLASH_ATTN|DRAFTER|SUMMARIZER|SUMMARY_IDLE|UBATCH|DRAFT_N|CACHE_RAM|CHECKPOINT_STEP)
+      CONTEXT|CACHE_TYPE|GPU_LAYERS|PARALLEL|FLASH_ATTN|DRAFTER|SUMMARIZER|SUMMARY_IDLE|IDLE_SLEEP|UBATCH|DRAFT_N|CACHE_RAM|CHECKPOINT_STEP)
         [[ "$value" =~ ^[A-Za-z0-9_.]+$ ]] || continue
         [ -n "${!key:-}" ] || export "$key=$value" ;;
       # The file names the chat store writes after a download or a model change (store/src/chatstore/firstrun_state.py, model_env.py): a plain name only, never a path.
@@ -185,6 +185,8 @@ DRAFT_N="${DRAFT_N:-2}"             # tokens the drafter guesses ahead: 1 to 4
 # does not make the next turn re-read everything (turn 2: 0.55 s with it, 11.4 s with --cache-ram 0).
 CACHE_RAM="${CACHE_RAM:-8192}"      # MiB of RAM the server keeps chat states in (0 = off)
 CHECKPOINT_STEP="${CHECKPOINT_STEP:-2048}"  # tokens between checkpoints
+# The chat model is unloaded after this many seconds without a request and loaded again by the next one (0 = stays loaded).
+IDLE_SLEEP="${IDLE_SLEEP:-600}"
 PORT="${PORT:-8123}"
 STORE_PORT="${STORE_PORT:-8124}"
 TOOLS="${TOOLS:-all}"
@@ -355,11 +357,19 @@ json_or_null() { if [ -n "$1" ]; then json_str "$1"; else printf 'null'; fi; }
     "$(json_or_null "$MMPROJ")" "$(json_or_null "$MMPROJ_SOURCE")" > "$DATA_DIR/.active-model.json.$$" \
     && mv -f "$DATA_DIR/.active-model.json.$$" "$DATA_DIR/active-model.json"
 } 2>/dev/null || rm -f "$DATA_DIR/.active-model.json.$$" 2>/dev/null || true
+# --metrics lets the app see what the model does without restarting its idle timer. An older llama-server has no sleep: ask it first, inside the same wrap.
+sleep_args=()
+if [ "$IDLE_SLEEP" -gt 0 ] 2>/dev/null; then
+  case "$(${wrap_cmd[@]+"${wrap_cmd[@]}"} "$LLAMA_SERVER" --help 2>&1 </dev/null || true)" in
+    *--sleep-idle-seconds*) sleep_args=(--sleep-idle-seconds "$IDLE_SLEEP") ;;
+    *) echo "this llama-server cannot unload an idle model: it stays loaded" >&2 ;;
+  esac
+fi
 ${wrap_cmd[@]+"${wrap_cmd[@]}"} "$LLAMA_SERVER" -m "$MODEL" ${mm_args[@]+"${mm_args[@]}"} \
   ${spec_args[@]+"${spec_args[@]}"} \
   -ngl "$GPU_LAYERS" -c "$CONTEXT" -np "$PARALLEL" -fa "$FLASH_ATTN" --cache-type-k "$CACHE_TYPE" --cache-type-v "$CACHE_TYPE" \
   -b "$UBATCH" -ub "$UBATCH" --cache-ram "$CACHE_RAM" -cms "$CHECKPOINT_STEP" \
-  --no-reasoning-preserve --slot-save-path "$HOME/.cache/llama-slots" \
+  --no-reasoning-preserve --metrics ${sleep_args[@]+"${sleep_args[@]}"} --slot-save-path "$HOME/.cache/llama-slots" \
   --path "$DIST" --port "$PORT" ${tool_args[@]+"${tool_args[@]}"} > >(tee -a "$LOGDIR/llama-server.log") 2>&1 &
 pids+=($!)
 fi
