@@ -64,6 +64,7 @@ class ModelHealth:
         self._failure: tuple[float, str] | None = None  # (when, the server's words): the last real failure not yet cleared
         self._probe: tuple[float, bool, str] | None = None  # (when, answered, the server's words)
         self._failures = 0  # failed real requests and probes since the model last answered
+        self._worked: tuple[str, ...] | None = None  # the model's work counters at the last probe that answered (model_slots.py)
         self._logged: HealthState | None = None  # the state the log last recorded: one line per CHANGE, never one per poll
 
     # ---- what real requests tell us -------------------------------------------------------------
@@ -141,10 +142,13 @@ class ModelHealth:
             return self._answer("failing", failure[1])  # at once, no probe: a real request just failed
         if probe is not None and not pending and now - probe[0] < PROBE_GAP_SECONDS:
             return self._cached(probe)
+        if probe is not None and probe[1] and not pending and self._worked is not None and self.gate.slots.fingerprint() == self._worked:
+            return self._cached(probe)  # nothing ran since it answered: another request would only keep it from sleeping
         if not self._may_probe() or not self._probing.acquire(blocking=False):
             return self._answer("failing", failure[1]) if failure is not None and pending else self._cached(probe)
         try:
             answered, words = self._complete()
+            self._worked = self.gate.slots.fingerprint() if answered else None
             with self._lock:
                 self._probe = (self.clock(), answered, words)
                 self._failure = None

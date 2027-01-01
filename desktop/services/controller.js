@@ -86,6 +86,7 @@ const CONFIG = {
 	DRAFTER: { default: 'on', values: ['on', 'off'] },
 	SUMMARIZER: { default: '1', values: ['1', '0'] },
 	SUMMARY_IDLE: { default: '120', test: (v) => /^\d{1,5}$/.test(v) && Number(v) >= 10 },
+	IDLE_SLEEP: { default: '600', values: ['0', '300', '600', '1800', '3600'] },
 	// Speed settings: read from the file only, with no field in the Configure dialog (see docs/PERFORMANCE.md).
 	UBATCH: { default: '2048', values: ['512', '1024', '2048'] },
 	DRAFT_N: { default: '2', values: ['1', '2', '3', '4'] },

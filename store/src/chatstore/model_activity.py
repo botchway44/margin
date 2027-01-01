@@ -1,4 +1,4 @@
-"""What the chat model did over time: a sample every 2 seconds from llama-server's /slots, kept for 30 days (and saved to disk, so a restart keeps it; time with no samples is a gap).
+"""What the chat model did over time: a sample every 2 seconds from llama-server's /slots (through model_slots.py, which lets an idle model sleep), kept for 30 days (and saved to disk, so a restart keeps it; time with no samples is a gap).
 
 The last 24 hours are kept as the raw 2-second samples. Older samples are collapsed (at each compaction) into one row per
 minute in the same "time,wrote,read,context" format (wrote and read are the minute's peak, context its mean), so 30 days stay
@@ -18,11 +18,12 @@ import math
 import os
 import threading
 import time
-import urllib.request
 from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import parse_qs
+
+from .model_slots import SlotsReader
 
 INTERVAL = 2.0
 KEEP_DAYS = 30
@@ -55,16 +56,15 @@ def collapse_minutes(rows: list[Row]) -> list[Row]:
     return [(minute * MINUTE, max(g[1] for g in group), max(g[2] for g in group), round(sum(g[3] for g in group) / len(group), 3)) for minute, group in sorted(groups.items())]
 
 
-def _get_slots(url: str) -> list[dict]:
-    with urllib.request.urlopen(f"{url}/slots", timeout=1.5) as response:
-        data = json.load(response)
-    return data if isinstance(data, list) else []
+def _slots_of(url: str) -> Callable[[str], list[dict]]:
+    reader = SlotsReader(url)
+    return lambda _url: reader.read() or []  # asleep: nothing is running and no context is held
 
 
 class ModelActivity:
-    def __init__(self, url: str, fetch: Callable[[str], list[dict]] = _get_slots, clock: Callable[[], float] = time.time, path: Path | None = None) -> None:
+    def __init__(self, url: str, fetch: Callable[[str], list[dict]] | None = None, clock: Callable[[], float] = time.time, path: Path | None = None) -> None:
         self.url = url
-        self.fetch = fetch
+        self.fetch = fetch or _slots_of(url)
         self.clock = clock
         # raw samples: the last 24 h plus up to one compaction interval not yet collapsed (so none is lost between compactions)
         self.samples: deque[tuple[float, float, float, float]] = deque(maxlen=int((KEEP_SECONDS + 2 * COMPACT_EVERY) / INTERVAL) + 10)
