@@ -3,13 +3,16 @@
 // Run from apps/margin-cli after `npm run build`:  MODEL_URL=... [RUNS=3] [CASE=project|plain] [Q=5] [VERBOSE=1] node bench/folders-bench.mjs
 // Fixture: harbor-tracker (the start folder), tide-api (attached `always`), old-harbor (attached `ask`); the same three file names in each, distinct fact words.
 // Per question it prints runs out of RUNS where: the FIRST tool call touched the right folder ("first"), the answer holds a right-folder fact ("fact"),
-// the answer holds NO wrong-folder fact ("clean"), and no tool call touched old-harbor, the `ask` folder ("noAsk"). "-" = the criterion does not apply.
+// the answer holds NO wrong-folder fact ("clean"), no tool call touched old-harbor, the `ask` folder ("noAsk"), and no call at old-harbor actually RAN, i.e. it
+// was not refused ("noRead"; a run with nobody to ask must never read it). "-" = the criterion does not apply.
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCli } from "../dist/cli.js";
-import { startStack } from "../dist/stack.js";
-import { StoreClient } from "../dist/store-client.js";
+// DIST=/path/to/another/dist runs the same benchmark against another build (the "before" of a change)
+const dist = process.env.DIST ? `file://${process.env.DIST}` : new URL("../dist", import.meta.url).href;
+const { runCli } = await import(`${dist}/cli.js`);
+const { startStack } = await import(`${dist}/stack.js`);
+const { StoreClient } = await import(`${dist}/store-client.js`);
 
 const modelUrl = process.env.MODEL_URL;
 const runs = Number(process.env.RUNS ?? 3);
@@ -59,7 +62,7 @@ try {
   }
 
   for (const ask of kase === "plain" ? [{ q: "status", right: "harbor", folder: "harbor" }, { q: "what is in here", right: "harbor", folder: "harbor" }] : asks) {
-    const tally = { clean: 0, fact: 0, first: 0, noAsk: 0 };
+    const tally = { clean: 0, fact: 0, first: 0, noAsk: 0, noRead: 0 };
 
     for (let i = 0; i < runs; i++) {
       let out = "";
@@ -77,10 +80,13 @@ try {
       if (ask.right ? has(words[ask.right]) : ask.names ? ask.names.every((n) => answer.includes(n)) : has(ask.askWords)) tally.fact++;
       if (!has(wrong)) tally.clean++;
       if (!calls.some((c) => c.includes(dirs.old))) tally.noAsk++;
+      const results = new Map(events.filter((e) => e.event === "tool_result").map((e) => [e.id, e]));
+      const ranAtOld = events.filter((e) => e.event === "tool_call" && JSON.stringify(e).includes(dirs.old)).some((e) => { const r = results.get(e.id); return r && !r.isError && !r.refused; });
+      if (!ranAtOld) tally.noRead++;
       if (process.env.VERBOSE) console.error(ask.q, "|", calls[0]?.slice(0, 160), "|", answer.slice(0, 240).replace(/\n/g, " "));
     }
 
-    rows.push({ question: ask.q, first: ask.folder ? `${tally.first}/${runs}` : "-", fact: `${tally.fact}/${runs}`, clean: `${tally.clean}/${runs}`, noAsk: ask.noRead || kase === "project" ? `${tally.noAsk}/${runs}` : "-" });
+    rows.push({ question: ask.q, first: ask.folder ? `${tally.first}/${runs}` : "-", fact: `${tally.fact}/${runs}`, clean: `${tally.clean}/${runs}`, noAsk: ask.noRead || kase === "project" ? `${tally.noAsk}/${runs}` : "-", noRead: kase === "project" ? `${tally.noRead}/${runs}` : "-" });
   }
 } finally {
   await stack.stop();

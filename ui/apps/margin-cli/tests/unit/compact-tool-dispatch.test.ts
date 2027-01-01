@@ -6,7 +6,7 @@ import { createRunTools } from "../../src/tools/index.js";
 import type { ToolEnv } from "../../src/tools/index.js";
 
 function envWith(compact: ToolEnv["compact"]): ToolEnv {
-  return { clock: () => new Date(0), compact, conversationId: "c", extraRoots: [], folder: null, home: null, live: [], modelUrl: "http://127.0.0.1:1", notes: { allowed: [], aliases: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" }, store: new StoreClient("http://127.0.0.1:1"), write: false };
+  return { clock: () => new Date(0), compact, conversationId: "c", extraRoots: [], folder: null, home: null, live: [], modelUrl: "http://127.0.0.1:1", notes: { allowed: [], aliases: [], dataDir: null, episodesDir: null, folderList: [], folderText: "", project: false, text: "" }, store: new StoreClient("http://127.0.0.1:1"), write: false };
 }
 
 async function callCompact(env: ToolEnv, args: string) {

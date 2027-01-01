@@ -23,6 +23,8 @@ export interface ApprovalRequest {
   grants: string[];
   /** what the guard flagged, in plain words (paths outside the working folder, live Margin folders, private data), or null when it flagged nothing */
   flagged: string | null;
+  /** `folder`: a file tool wants to use an attached folder that is ask-first (`command` is the tool and the path, `folder` the attached folder); absent: a shell command */
+  kind?: "folder";
 }
 
 export interface Responder {
@@ -77,7 +79,22 @@ export function commandBlock(command: string): string[] {
   return lines.map((line, i) => `  |${String(i + 1).padStart(width, " ")}| ${escapeText(line)}`);
 }
 
+/** The question for an ask-first attached folder: which tool, which path, which folder. A yes opens the whole folder for the rest of the run. */
+export function folderPromptText(request: ApprovalRequest): string {
+  return [
+    "",
+    `margin-cli wants to use a folder attached to this project that asks first (${escapeText(request.tool)}):`,
+    `  folder:  ${escapeText(request.folder)}`,
+    `  wants:   ${escapeText(request.command)}`,
+    "A yes opens this folder (read and change files) for the rest of this run.",
+    "  [y] allow this folder   [a] approve ALL (every folder and command for the rest of this run)   [n] refuse",
+    "answer: ",
+  ].join("\n");
+}
+
 export function promptText(request: ApprovalRequest): string {
+  if (request.kind === "folder") return folderPromptText(request);
+
   const lines = request.command.split(/\r\n|\n|\r/).length;
 
   return [
@@ -181,8 +198,13 @@ export class ApprovalGate {
     return { approvedAll: this.approvedAll, asked: this.asked, mode: this.mode, remembered: this.remembered.size };
   }
 
+  /** True when a file tool may use an ask-first attached folder (for the rest of the run: the caller keeps the yes). Same answers, events and rules as a command; `all` covers it. */
+  reviewFolder(tool: string, target: string, folder: string, signal?: AbortSignal): Promise<boolean> {
+    return this.review(`${tool} ${target}`, folder, 0, signal, null, "folder", tool);
+  }
+
   /** True when the command may run. Anything but a clear yes from the responder is false. */
-  async review(command: string, folder: string, timeoutSec: number, signal?: AbortSignal, flagged: string | null = null): Promise<boolean> {
+  async review(command: string, folder: string, timeoutSec: number, signal?: AbortSignal, flagged: string | null = null, kind?: "folder", tool = "exec_shell_command"): Promise<boolean> {
     const id = this.nextId++;
     const answered = (decision: ApprovalDecision, by: AnswerSource | "remembered" | "approve-all"): void => {
       const event: ApprovalAnswerEvent = { by, decision, event: "approval_answer", id };
@@ -196,7 +218,7 @@ export class ApprovalGate {
 
     if (this.responder === null) return answered("refuse", "eof"), false;
 
-    const request: ApprovalRequest = { command, flagged, folder, grants: this.grants, id, timeoutSec, tool: "exec_shell_command" };
+    const request: ApprovalRequest = { command, flagged, folder, grants: this.grants, id, timeoutSec, tool, ...(kind ? { kind } : {}) };
     const event: ApprovalRequestEvent = { ...request, event: "approval_request" };
 
     this.asked++;

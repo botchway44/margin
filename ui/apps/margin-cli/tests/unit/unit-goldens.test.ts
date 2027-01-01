@@ -86,7 +86,7 @@ function sent(name: string, conv: string, branch: CoreMessage[], options: { sett
   const builder = createRealBuilder({ effort: options.effort, principles: principlesOf(body) });
   const context: ChatContext = {
     conversationId: conv,
-    notes: { aliases: [], allowed: [], dataDir: null, episodesDir: `/data/chats/${conv}/episodes`, folderText: "", project: false, text: ME_NOTES },
+    notes: { aliases: [], allowed: [], dataDir: null, episodesDir: `/data/chats/${conv}/episodes`, folderList: [], folderText: "", project: false, text: ME_NOTES },
     pinned: "",
     pinsBuiltAt: options.pinsBuiltAt,
     settings: { ...DEFAULT_SETTINGS, ...options.settings },
@@ -145,7 +145,7 @@ describe("margin-cli's request equals the app's, for the stored chats of the app
     const { body } = golden("all-request-options");
     const expected = (Array.isArray(body.messages) ? body.messages : []).filter(isRecord).filter((m) => m.role === "assistant").map((m) => m.reasoning_content);
     const builder = createRealBuilder({ principles: principlesOf(body) });
-    const context: ChatContext = { conversationId: "c-options", notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: ME_NOTES }, pinned: "", settings: DEFAULT_SETTINGS, windowTokens: 32768 };
+    const context: ChatContext = { conversationId: "c-options", notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderList: [], folderText: "", project: false, text: ME_NOTES }, pinned: "", settings: DEFAULT_SETTINGS, windowTokens: 32768 };
     const chat = thinkingChat("c-options").concat(new Chat("c-options").assistant("A prime has exactly two divisors, for example 101 because", {}).list());
     const request = JSON.parse(JSON.stringify(builder.finalize({ ...context, messages: builder.normalize({ ...context, branch: chat }), tools: [] })));
     const given = request.messages.filter((m: JsonObject) => m.role === "assistant").map((m: JsonObject) => m.reasoning_content);
