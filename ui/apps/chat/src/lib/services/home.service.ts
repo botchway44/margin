@@ -4,6 +4,7 @@
  * be reached comes back as null: the page says so for that part and shows the rest.
  */
 import { type CatchupState, getCatchup } from './catchup.service';
+import { dropFileUrl, fetchDropFile, isDropId, parseDropId } from './chat-attachments.service';
 import { fetchRootFile, isRootId, parseRootId, rootFileUrl } from './chat-roots.service';
 import { STORE_URL } from './remote-db';
 import { listNeeds, type NeedsListing, type UpdatesListing } from './updates.service';
@@ -30,15 +31,20 @@ export interface ArtifactRow {
 	preview: string;
 }
 
-/** The address of one artifact's bytes (served so that nothing in it can run). A file of an attached folder (`@root/...`) has an address too, but it answers only a call that carries the page token: read it with `fetchArtifact`. */
+/** The address of one artifact's bytes (served so that nothing in it can run). A file of an attached folder (`@root/...`) or a dropped file (`@drop/...`) has an address too, but it answers only a call that carries the page token: read it with `fetchArtifact`. */
 export function artifactUrl(path: string): string {
 	const ref = parseRootId(path);
+	const drop = parseDropId(path);
+
+	if (drop !== null) return dropFileUrl(drop);
 
 	return ref === null ? `${STORE_URL}/api/artifacts/file?path=${encodeURIComponent(path)}` : rootFileUrl(ref);
 }
 
 /** The bytes of one artifact, whichever folder it is in: a chat's or the sandbox's file by its address, a file of an attached folder with the page token. */
 export function fetchArtifact(path: string, signal: AbortSignal): Promise<Response> {
+	if (isDropId(path)) return fetchDropFile(path, signal);
+
 	return isRootId(path) ? fetchRootFile(path, signal) : fetch(artifactUrl(path), { signal });
 }
 

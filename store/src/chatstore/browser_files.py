@@ -1,6 +1,6 @@
 """Files the app browser downloaded, moved into the chat's `work/downloads/` folder (C-359, docs/plans/browser-downloads.md).
 
-The desktop app saves each download under a random name in `<data>/cache/downloads-in/` (never the real Downloads folder) and asks the store to move it here. The
+The desktop app saves each download under a random name in `<data>/cache/downloads-in/`, copies it into the person's Downloads folder, and asks the store to move it here. The
 store owns the name and the place: the page's file name is cleaned (browser_file_names.py), nothing is overwritten, a link is never followed, and each cap refuses with
 ONE plain sentence the model can read (no path, nothing internal). The type is read from the first bytes (browser_file_kinds.py); an app, installer, script, disk
 image, archive or unknown binary is saved but marked `notOpened`: nothing here (or anywhere in Margin) opens or runs a download. Every saved file gets the macOS

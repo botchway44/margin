@@ -70,19 +70,20 @@
 	const earlier = $derived(dir !== null && atRoot && dir.older);
 	const pieces = $derived(barPieces(browser.root, browser.path, browser.rootLabel, browser.hasHome));
 	const homeRows = $derived(browser.roots?.roots ?? []);
+	const dropPaths = $derived((browser.drops ?? []).map((f) => `@drop/${browser.chat}/${f.messageId}/${f.index}`));
 	const project = $derived(home.mine?.project ?? null);
-	const gate = $derived(onHome ? { count: homeRows.length, failed: browser.failed, loaded: browser.roots !== null } : { count: entries.length + (earlier ? 1 : 0), failed: browser.failed, loaded: dir !== null || browser.chat === null || browser.detached });
+	const gate = $derived(onHome ? { count: homeRows.length + dropPaths.length, failed: browser.failed, loaded: browser.roots !== null } : { count: entries.length + (earlier ? 1 : 0), failed: browser.failed, loaded: dir !== null || browser.chat === null || browser.detached });
 	const hiddenCount = $derived(browser.hiddenSeen?.path === browser.path ? browser.hiddenSeen.count : 0);
 	// an attached folder is a plain explorer: everything in it is listed, so there is no Show hidden there (only the chat's own work folder keeps it)
 	const showSwitch = $derived(own && (browser.hidden || hiddenCount > 0));
-	const homeStop = $derived(cursor !== null && homeRows.some((r) => r.key === cursor) ? cursor : (homeRows.find((r) => r.key !== '' && r.status === 'ok')?.key ?? null));
+	const homeStop = $derived(cursor !== null && (homeRows.some((r) => r.key === cursor) || dropPaths.includes(cursor)) ? cursor : (homeRows.find((r) => r.key !== '' && r.status === 'ok')?.key ?? dropPaths[0] ?? null));
 	const stop = $derived(onHome ? homeStop : cursor !== null && (entries.some((e) => e.rel === cursor) || (earlier && cursor === EARLIER)) ? cursor : (entries[0]?.rel ?? (earlier ? EARLIER : null)));
 	/** the way out of a folder with more than it shows: Finder lists it all (only where Finder can be asked) */
 	const showMore = $derived(browser.chat !== null && own && browser.path !== EARLIER && revealable(`@chat/${browser.chat}/${browser.path}`) ? ' Show the folder in Finder to see them all.' : '');
 	const rest = $derived(dir === null ? 0 : dir.more);
 
 	function rows(): HTMLElement[] {
-		return list ? [...list.querySelectorAll<HTMLElement>('[data-testid=side-dir], [data-testid=side-file], [data-testid=files-root]')] : [];
+		return list ? [...list.querySelectorAll<HTMLElement>('[data-testid=side-dir], [data-testid=side-file], [data-testid=files-root], [data-testid=files-drop]')] : [];
 	}
 
 	/** True while the focus is somewhere the browser may move it: on the page's body (the row that had it is gone) or inside the browser. Never when the person went on to the message box. */
@@ -203,7 +204,7 @@
 
 		<div bind:this={list} use:drawn onfocusin={(e) => (cursor = e.target instanceof HTMLElement ? (e.target.dataset.rel ?? null) : null)}>
 			{#if onHome}
-				{#if browser.roots !== null}<FilesHome {actions} onopen={(key) => browser.enterRoot(key)} roots={browser.roots} tabindex={(key) => (stop === key ? 0 : -1)} />{/if}
+				{#if browser.roots !== null}<FilesHome {actions} chat={browser.chat ?? ''} drops={browser.drops ?? []} onopen={(key) => browser.enterRoot(key)} roots={browser.roots} tabindex={(key) => (stop === key ? 0 : -1)} />{/if}
 			{:else if browser.detached}
 				<div class="flex flex-col items-start gap-2 p-2" data-testid="files-detached">
 					<p class="text-body-sm text-muted-foreground">This folder is not attached any more.</p>

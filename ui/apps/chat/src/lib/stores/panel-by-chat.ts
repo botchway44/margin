@@ -67,9 +67,9 @@ function str(v: object, key: string): string | null {
 	return typeof x === 'string' ? x : null;
 }
 
-/** A file of an attached folder (`@root/<chat>/...`) belongs to the chat it names: a remembered tab that names another chat is not this chat's and is dropped. */
+/** A file of an attached folder (`@root/<chat>/...`) or a dropped one (`@drop/<chat>/...`) belongs to the chat it names: a remembered tab that names another chat is not this chat's and is dropped. */
 function ownRootTab(path: string, chat: string): boolean {
-	return !path.startsWith('@root/') || path.split('/')[1] === chat;
+	return !(path.startsWith('@root/') || path.startsWith('@drop/')) || path.split('/')[1] === chat;
 }
 
 function readTab(raw: object | null, chat: string): SavedTab | null {

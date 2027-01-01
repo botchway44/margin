@@ -4,8 +4,8 @@
 import { setDataDir, setEpisodesDir } from "@margin/agent-core";
 import type { MemoryNotes, StoreClient } from "./store-client.js";
 
-export async function readNotes(store: StoreClient, conv: string, windowTokens: number | null): Promise<MemoryNotes> {
-  const notes = await store.memory(conv, windowTokens);
+export async function readNotes(store: StoreClient, conv: string, windowTokens: number | null, start?: string): Promise<MemoryNotes> {
+  const notes = await store.memory(conv, windowTokens, start);
 
   setEpisodesDir(conv, notes.episodesDir);
 

@@ -1,7 +1,8 @@
 'use strict';
 // What the app browser does with a download (C-359, docs/plans/browser-downloads.md). Every download is saved: no prompt, no switch.
 //
-// The file is written under a random name in <data>/cache/downloads-in/ (never the real Downloads folder). When it is done the store is asked to move it into the
+// The file is written under a random name in <data>/cache/downloads-in/. When it is done it is copied into the person's Downloads folder (user-downloads.js) and
+// then the store is asked to move it into the
 // chat's work/downloads folder (store/src/chatstore/browser_files.py owns the name, the place, the caps, the type and the quarantine flag). A download from a tab no chat
 // drove goes to the app's own folder, which no model's tools reach. This file never opens, runs or unpacks a download.
 //
@@ -10,6 +11,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { copyToDownloads } = require('./user-downloads');
 
 const MB = 1024 * 1024;
 const CAP_FILE = 100 * MB;
@@ -55,7 +57,7 @@ function chatFor({ driving = null, hidden = false, front = false, owner = null }
 /** @type {(message: string) => void} */
 const noLog = () => {};
 
-function createDownloads({ dataDir, saveTo, onLog = noLog, freeBytes = freeOn, capBytes = CAP_FILE, maxAtOnce = MAX_AT_ONCE, randomName = () => crypto.randomBytes(8).toString('hex') }) {
+function createDownloads({ dataDir, saveTo, onLog = noLog, freeBytes = freeOn, capBytes = CAP_FILE, maxAtOnce = MAX_AT_ONCE, userDir = null, quarantine = undefined, randomName = () => crypto.randomBytes(8).toString('hex') }) {
 	const staging = path.join(dataDir, 'cache', 'downloads-in');
 	const notices = new Map(); // chat (or '') -> what was saved or refused, told in the next browser result
 	const inflight = new Set(); // { chat, started, done }
@@ -124,6 +126,15 @@ function createDownloads({ dataDir, saveTo, onLog = noLog, freeBytes = freeOn, c
 						tell(chat, { ok: false, refused: OVER, host });
 						line(chat, host, name, bytes, '-', 'refused');
 					} else if (state === 'completed') {
+						// the person's own copy first: the store takes the staged file away, and the chat's caps must not decide what the person gets
+						if (userDir) {
+							try {
+								await copyToDownloads(file, userDir, name, quarantine);
+							} catch {
+								line(chat, host, name, bytes, '-', 'not-in-downloads');
+							}
+						}
+
 						const saved = await saveTo(chat, { staged: path.basename(file), name, host, contentType: item.getMimeType() });
 
 						tell(chat, { ...saved, host });

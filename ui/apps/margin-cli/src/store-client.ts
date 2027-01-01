@@ -7,14 +7,38 @@ import { toBlockPins, toCoreConversation, toCoreMessage } from "./store-docs.js"
 
 export { CLI_ORIGIN, StoreError } from "./store-http.js";
 
+/** One folder of the chat as the store lists it (`folderList` of `GET /api/memory`): `always` and the working folder are open, `ask` needs the person's yes. */
+export interface ChatFolderEntry {
+  path: string;
+  label: string;
+  access: "always" | "ask";
+  working: boolean;
+  attached: boolean;
+}
+
 export interface MemoryNotes {
   text: string;
   folderText: string;
+  /** every folder the chat has (the working folder, the project's attached folders), as data: where the file tools may reach */
+  folderList: ChatFolderEntry[];
   episodesDir: string | null;
   dataDir: string | null;
   allowed: string[];
   aliases: string[];
   project: boolean;
+}
+
+function toFolderList(value: JsonValue | undefined): ChatFolderEntry[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.flatMap((item) => {
+    if (!isRecord(item)) return [];
+
+    const path = asString(item.path);
+    const access = item.access === "always" || item.access === "ask" ? item.access : null;
+
+    return path === undefined || access === null ? [] : [{ access, attached: item.attached === true, label: asString(item.label) ?? path, path, working: item.working === true }];
+  });
 }
 
 export interface Summary {
@@ -142,8 +166,9 @@ export class StoreClient extends StoreHttp {
 
   // ---- memory, notebook, search
 
-  async memory(conv: string | undefined, windowTokens: number | null): Promise<MemoryNotes> {
-    const query = [conv ? `conv=${encodeURIComponent(conv)}` : "", windowTokens ? `window=${Math.floor(windowTokens)}` : ""].filter(Boolean).join("&");
+  /** `start`: the real path of the folder margin was started in; the store lists it as the working folder of the chat (the app sends none). */
+  async memory(conv: string | undefined, windowTokens: number | null, start?: string): Promise<MemoryNotes> {
+    const query = [conv ? `conv=${encodeURIComponent(conv)}` : "", windowTokens ? `window=${Math.floor(windowTokens)}` : "", start ? `start=${encodeURIComponent(start)}` : ""].filter(Boolean).join("&");
     const body = await this.call(`/api/memory${query ? `?${query}` : ""}`);
     const row = isRecord(body) ? body : {};
 
@@ -152,6 +177,7 @@ export class StoreClient extends StoreHttp {
       allowed: asStrings(row.allowed),
       dataDir: asString(row.dataDir) ?? null,
       episodesDir: asString(row.episodesDir) ?? null,
+      folderList: toFolderList(row.folderList),
       folderText: asString(row.folderText) ?? "",
       project: row.project === true,
       text: asString(row.text) ?? "",

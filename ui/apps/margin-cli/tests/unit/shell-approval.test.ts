@@ -301,7 +301,7 @@ describe("the gate comes first, the person second", () => {
     const gate = mode === "ask" ? new ApprovalGate("ask", ttyResponder(t.reader, t.write, 60), sink) : mode === "all" ? new ApprovalGate("all", null, sink) : null;
     const env: ToolEnv = {
       clock: () => new Date(0), conversationId: "c1", extraRoots: [], folder: "/chat/work", home: "/nowhere/home", live: ["/nowhere/home/.margin"], modelUrl: "http://127.0.0.1:1",
-      notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" },
+      notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderList: [], folderText: "", project: false, text: "" },
       shell: { approval: gate, conversationId: "c1", emit: (e) => void events.push(e), onUnsafe: () => undefined, recheckMode: async () => true, unsafe: () => null, home: "/nowhere/home", live: ["/nowhere/home/.margin"], startFolder: "/proj", store: new StoreClient(store.url) },
       store: new StoreClient(store.url), write: true,
     };

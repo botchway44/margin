@@ -9,7 +9,7 @@ import type { ToolEnv } from "../../src/tools/index.js";
 
 function setup(clock: () => Date) {
   const stops: number[] = [];
-  const env: ToolEnv = { clock, conversationId: "c", extraRoots: [], folder: null, home: null, live: [], modelUrl: "http://127.0.0.1:1", notes: { allowed: [], aliases: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" }, onLoopStop: () => stops.push(1), store: new StoreClient("http://127.0.0.1:1"), write: false };
+  const env: ToolEnv = { clock, conversationId: "c", extraRoots: [], folder: null, home: null, live: [], modelUrl: "http://127.0.0.1:1", notes: { allowed: [], aliases: [], dataDir: null, episodesDir: null, folderList: [], folderText: "", project: false, text: "" }, onLoopStop: () => stops.push(1), store: new StoreClient("http://127.0.0.1:1"), write: false };
   const tool = createRunTools([buildGetDatetimeToolDefinition()], env).find((t) => t.definition.function.name === BuiltInTool.BROWSER_GET_DATETIME);
 
   expect(tool).toBeDefined();

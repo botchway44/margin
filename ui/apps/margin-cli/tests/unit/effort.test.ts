@@ -11,7 +11,7 @@ function sse(...chunks: unknown[]): string {
   return chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
 }
 
-const notes = { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "FOLDER", project: false, text: "MEMORY" };
+const notes = { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderList: [], folderText: "FOLDER", project: false, text: "MEMORY" };
 const context: ChatContext = { conversationId: "c", notes, pinned: "PINS", settings: { backend_sampling: false }, windowTokens: null };
 
 describe("parseEffort", () => {

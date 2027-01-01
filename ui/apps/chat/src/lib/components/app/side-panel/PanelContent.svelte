@@ -17,7 +17,8 @@
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import RunsTab from '#lib/components/app/scheduled/RunsTab.svelte';
-	import { isRootId } from '#lib/services/chat-roots.service.ts';
+	import { isDropId } from '#lib/services/chat-attachments.service.ts';
+	import { isPageFile } from '#lib/services/chat-roots.service.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { FileLocator } from '#lib/utils/file-locator.svelte.ts';
 	import type { PanelHome } from '#lib/utils/panel-home.svelte.ts';
@@ -32,7 +33,9 @@
 	const known = $derived(now?.kind === 'file' ? [...(home.mine?.files ?? []), ...(home.mine?.project?.files ?? []), ...(home.snap?.artifacts ?? [])] : []);
 	const ofChat = $derived(now?.kind === 'file' && now.path.startsWith('@chat/'));
 	// a file of an attached folder (`@root/<chat>/<key>/<path>`) is never in the lists: it is always looked up in its own folder, and it needs no chat list to do so
-	const ofRoot = $derived(now?.kind === 'file' && isRootId(now.path));
+	const ofRoot = $derived(now?.kind === 'file' && isPageFile(now.path));
+	// a file dropped into the chat is read from its message: if the message is gone, the file is gone from the chat
+	const ofDrop = $derived(now?.kind === 'file' && isDropId(now.path));
 	// a file opened from a folder of the Folders view can be one the Recent list does not hold: it is looked up in its own folder, once when its tab comes on screen
 	const locator = new FileLocator();
 	const inKnown = $derived(now?.kind === 'file' ? known.find((f) => f.path === now.path) : undefined);
@@ -80,7 +83,7 @@
 		{/key}
 	{:else if lists && searched}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-testid="side-file-missing">
-			<p class="text-body-sm text-muted-foreground">{here && locator.detached ? 'This folder is not attached any more.' : 'That file is not in the folder any more.'}</p>
+			<p class="text-body-sm text-muted-foreground">{ofDrop ? 'That file is not in this chat any more.' : here && locator.detached ? 'This folder is not attached any more.' : 'That file is not in the folder any more.'}</p>
 
 			<Button class="max-lg:min-h-11" onclick={() => sidePanel.closeTab(now.id)} variant="outline">Close this tab</Button>
 		</div>

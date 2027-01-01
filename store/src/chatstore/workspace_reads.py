@@ -8,6 +8,7 @@ import os
 from .chatdirs import RUN_CHAT, SAFE_ID, WORKSPACE_ID, ChatDirs
 from .folderstate import status as folder_status
 from .db import Store
+from .folder_header import ProjectInfo, project_info
 from .workspace_files import project_files
 from .workspaces import ME, AttachedFolder, ConversationRules, Workspace, Workspaces
 
@@ -64,6 +65,14 @@ class ReadOps:
         record = self.spaces.read(ws) if ws and ws != ME and WORKSPACE_ID.fullmatch(ws) else None
         row = self._row(record) if record is not None else None
         return None if row is None or record is None else {"id": record.id, "name": row["name"], "project": record.project}
+
+    def project_of(self, conv: str) -> ProjectInfo | None:
+        """The project this chat is in (a NAMED project; a chat's own workspace is not one) with the names of its other chats, for the folder list the model is told.
+        Names only: no message text is read."""
+        found = self.of_chat(conv)
+        if found is None or found["project"] is not True:
+            return None
+        return project_info(str(found["name"]), self._chats(str(found["id"])), conv)
 
     def detail(self, ws: str) -> dict:
         record = self.spaces.read(ws) if isinstance(ws, str) and WORKSPACE_ID.fullmatch(ws) and ws != ME else None
