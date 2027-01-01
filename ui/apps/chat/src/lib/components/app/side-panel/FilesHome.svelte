@@ -4,20 +4,27 @@
 	 * the project's, and a working folder that is not attached is named for what it is. Picking a row goes into that folder, one level at a time. A folder Margin does not hand out (the whole
 	 * disk, the home folder, Margin's own data) is counted and said, never silently missing. What can be done to a folder is on its row; adding one is below the list.
 	 */
+	import FilesDropRow from './FilesDropRow.svelte';
 	import FilesRootRow from './FilesRootRow.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import ProjectConfirmDialog from '#lib/components/app/projects/ProjectConfirmDialog.svelte';
+	import type { ChatAttachment } from '#lib/services/chat-attachments.service.ts';
 	import type { ChatRoots } from '#lib/services/chat-roots.service.ts';
 	import type { RootActions } from '#lib/utils/files-root-actions.svelte.ts';
 	import { attachWords, folderLabelOf, removeWords } from '#lib/utils/project-label.ts';
 
 	let {
 		actions,
+		chat,
+		drops = [],
 		onopen,
 		roots,
 		tabindex
 	}: {
 		actions: RootActions;
+		chat: string;
+		/** the files dropped into the chat; the section is not drawn when there are none */
+		drops?: ChatAttachment[];
 		onopen: (key: string) => void;
 		roots: ChatRoots;
 		tabindex: (key: string) => number;
@@ -75,6 +82,16 @@
 			{/each}
 		</div>
 	{/each}
+
+	{#if drops.length > 0}
+		<h3 class="px-2 pt-2 pb-1 text-caption font-medium text-muted-foreground" data-testid="files-section-drops">Dropped into this chat</h3>
+
+		<div aria-label="Dropped into this chat" role="list">
+			{#each drops as file (file.messageId + '/' + file.index)}
+				<div role="listitem"><FilesDropRow {chat} {file} tabindex={tabindex(`@drop/${chat}/${file.messageId}/${file.index}`)} /></div>
+			{/each}
+		</div>
+	{/if}
 
 	{#if left > 0}
 		<p class="px-2 pt-2 text-caption text-muted-foreground" data-testid="files-left-out">

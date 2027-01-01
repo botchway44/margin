@@ -9,14 +9,15 @@
  * A key the store no longer knows (the folder was taken off the project, another chat's key) answers 404: `'gone'`, which the views say as "this folder is not attached any more".
  * Every answer is narrowed field by field (no casts).
  */
+import { isDropId, locateDropFile } from './chat-attachments.service';
 import { type ChatDir, fileOf, locateFile, parseChatDir } from './chat-dir.service';
 import type { ChatFile } from './chat-files.service';
 import { field, flag, text } from './json-fields';
+import { tokenFetch } from './page-fetch';
 import { STORE_URL } from './remote-db';
 import { keyOk, rootPathOk } from '#lib/utils/files-path.ts';
-import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 
-const uiToken = createUiToken(STORE_URL);
+export { tokenFetch };
 const CALL_MS = 4000;
 
 /** the most the store serves of one file of an attached folder (store artifacts.MAX_SERVE: a larger file answers 404) */
@@ -64,18 +65,6 @@ export const isRootId = (id: string): boolean => id.startsWith('@root/');
 
 export function rootId(chat: string, key: string, rel: string): string {
 	return rel === '' ? `@root/${chat}/${key}` : `@root/${chat}/${key}/${rel}`;
-}
-
-/** A call carrying the page token; a store that was restarted answers 403 to the old one, so the token is asked for again, once. */
-export async function tokenFetch(url: string, signal: AbortSignal): Promise<Response> {
-	const call = async () => fetch(url, { headers: { [UI_TOKEN_HEADER]: await uiToken.get(signal) }, signal });
-	const first = await call();
-
-	if (first.status !== 403) return first;
-
-	uiToken.reset();
-
-	return call();
 }
 
 export function rootFileUrl(ref: RootRef): string {
@@ -179,7 +168,12 @@ export async function locateRootFile(id: string): Promise<ChatFile | null | 'det
 	return found ? fileOf(found) : null;
 }
 
-/** The row of any open file tab that the lists do not hold: a chat's file (`@chat/...`) or a file of an attached folder (`@root/...`). The one place a tab id is resolved. */
+/** A file the page reads with the page token: one of an attached folder (`@root/...`) or one dropped into the chat (`@drop/...`). */
+export const isPageFile = (id: string): boolean => isRootId(id) || isDropId(id);
+
+/** The row of any open file tab that the lists do not hold: a chat's file (`@chat/...`), a file of an attached folder (`@root/...`) or a file dropped into the chat (`@drop/...`). The one place a tab id is resolved. */
 export function locateAnyFile(id: string): Promise<ChatFile | null | 'detached' | undefined> {
+	if (isDropId(id)) return locateDropFile(id);
+
 	return isRootId(id) ? locateRootFile(id) : locateFile(id);
 }

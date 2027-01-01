@@ -485,6 +485,8 @@ describe('the browser inside the folders of a chat (C-497)', () => {
 
 			if (url.pathname === '/api/ui-token') return Promise.resolve(new Response(JSON.stringify({ token: 't' })));
 
+			if (url.pathname.endsWith('/attachments')) return Promise.resolve(new Response(JSON.stringify({ files: [] }))); // the files dropped into the chat: none, answered at once
+
 			if (url.pathname === '/api/artifacts/roots') return Promise.resolve(new Response(JSON.stringify({ roots: [{ key: 'chat', label: 'Made in this chat' }] })));
 
 			return new Promise<Response>((resolve) => held.push(resolve));
@@ -506,6 +508,8 @@ describe('the browser inside the folders of a chat (C-497)', () => {
 			const url = new URL(input);
 
 			if (url.pathname === '/api/ui-token') return Promise.resolve(new Response(JSON.stringify({ token: 't' })));
+
+			if (url.pathname.endsWith('/attachments')) return Promise.resolve(new Response(JSON.stringify({ files: [] }))); // the files dropped into the chat: none, answered at once
 
 			if (url.pathname === '/api/prefs') return Promise.resolve(new Response(JSON.stringify({ items: {} })));
 
@@ -562,6 +566,40 @@ describe('the browser inside the folders of a chat (C-497)', () => {
 		await settle();
 		expect(b.root).toBe(KEY);
 		expect(b.roots).toBeNull();
+	});
+
+	it('a chat with only files dropped into it opens on the list (they are listed there), and one with none opens on its own folder', async () => {
+		const answer = (drops: object[]) =>
+			vi.stubGlobal('fetch', (input: string) => {
+				const url = new URL(input);
+
+				if (url.pathname === '/api/ui-token') return Promise.resolve(new Response(JSON.stringify({ token: 't' })));
+
+				if (url.pathname === '/api/artifacts/roots') return Promise.resolve(new Response(JSON.stringify({ roots: [{ key: 'chat', label: 'Made in this chat', own: true }] })));
+
+				if (url.pathname.endsWith('/attachments')) return Promise.resolve(new Response(JSON.stringify({ files: drops })));
+
+				return Promise.resolve(dirBody('c1', 'work', []));
+			});
+
+		answer([{ index: 0, messageId: 'm1', name: 'a.md', size: 1, type: 'TEXT', when: 1 }]);
+
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore(null, true);
+		await vi.waitFor(() => expect(b.drops).toHaveLength(1));
+		expect(b.root).toBe('home');
+		expect(b.hasHome).toBe(true);
+
+		answer([]);
+
+		const c = await make();
+
+		c.setChat('c1');
+		c.restore(null, true);
+		await vi.waitFor(() => expect(c.root).toBe('chat'));
+		expect(c.hasHome).toBe(false);
 	});
 
 	it('another chat starts at its own work folder, with no root of the chat before', async () => {

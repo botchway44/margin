@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer, webFrame } = require('electron');
+const { contextBridge, ipcRenderer, webFrame, webUtils } = require('electron');
 
 // Inside a frame (nodeIntegrationInSubFrames is on, main.js): a page the model wrote may make frames of its own, and each gets a
 // fresh window with WebRTC, which can reach any TURN server over TCP (no content security policy governs it). This runs before any
@@ -24,7 +24,19 @@ contextBridge.exposeInMainWorld('desktop', {
 	// a picture of a region of this window's own side panel, for Area and Draw on text (desktop/capture.js): capture.panel({ x, y, width, height, within })
 	capture: { panel: (rect) => ipcRenderer.invoke('desktop:capture-panel', rect) },
 	// Show in Finder (desktop/reveal.js): the chat's id and a path RELATIVE to its folder, never a machine path. Resolves { ok: true } or { ok: false, error }
-	files: { reveal: (chat, path) => ipcRenderer.invoke('desktop:reveal', { chat, path }) },
+	files: {
+		reveal: (chat, path) => ipcRenderer.invoke('desktop:reveal', { chat, path }),
+		// where a file the person dropped or picked lives on this Mac, as text ('' when it has no place: a pasted picture). For DISPLAY only: the page keeps it with the attachment and shows it in the Files tab; nothing opens a file by it
+		pathOf: (file) => {
+			try {
+				const found = webUtils.getPathForFile(file);
+
+				return typeof found === 'string' ? found : '';
+			} catch {
+				return '';
+			}
+		}
+	},
 	openFolder: () => ipcRenderer.invoke('desktop:open-folder'),
 	pickFolder: (options) => ipcRenderer.invoke('desktop:pick-folder', options),
 	workspace: () => ipcRenderer.invoke('desktop:workspace'),

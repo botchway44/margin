@@ -154,7 +154,12 @@ export interface DatabaseMessageExtraSelection {
 	height?: number;
 }
 
-export type DatabaseMessageExtra =
+/** On every attachment: where the file was taken from, when the desktop app knew (a path as text; display only, never opened, never sent to the model). Readers that do not know the field ignore it. */
+export interface DatabaseMessageExtraOrigin {
+	origin?: string;
+}
+
+export type DatabaseMessageExtra = (
 	| DatabaseMessageExtraSelection
 	| DatabaseMessageExtraImageFile
 	| DatabaseMessageExtraTextFile
@@ -163,7 +168,9 @@ export type DatabaseMessageExtra =
 	| DatabaseMessageExtraPdfFile
 	| DatabaseMessageExtraMcpPrompt
 	| DatabaseMessageExtraMcpResource
-	| DatabaseMessageExtraLegacyContext;
+	| DatabaseMessageExtraLegacyContext
+) &
+	DatabaseMessageExtraOrigin;
 
 export interface DatabaseMessage {
 	id: string;
