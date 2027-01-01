@@ -118,3 +118,28 @@ describe("hidden characters in a command are shown, not dropped", () => {
     expect(safeCommand("plain space stays")).toBe("plain space stays");
   });
 });
+
+describe("a run the guards stopped (C-508)", () => {
+  it("run_end loop adds the stop notice, and the non-final preamble is not drawn as an answer", () => {
+    const state = play([
+      [{ event: "answer", exit: "loop", final: false, text: "Let me search again...", ms: 1, promptN: 1, predictedN: 1 }, 1000],
+      [{ event: "run_end", exit: "loop", turns: 5 }, 1001],
+    ]);
+
+    expect(state.items).toEqual([{ kind: "notice", level: "warn", text: "Stopped: the model kept repeating the same call. Send a message to steer it." }]);
+    expect(state.lastAnswer).toBeNull();
+  });
+
+  it("turn_limit says how many turns, and a plain complete run_end adds nothing", () => {
+    expect(play([[{ event: "run_end", exit: "turn_limit", turns: 200 }, 1]]).items).toEqual([{ kind: "notice", level: "warn", text: "Stopped after 200 turns. Send a message to continue." }]);
+    expect(play([[{ event: "run_end", exit: "complete", turns: 2 }, 1]]).items).toEqual([]);
+  });
+
+  it("the partial text of an abort is drawn, marked; a final answer is drawn as before", () => {
+    const cut = play([[{ event: "answer", exit: "aborted", final: false, text: "half an ans" }, 1]]);
+    const whole = play([[{ event: "answer", exit: "complete", final: true, text: "Paris." }, 1]]);
+
+    expect(cut.items).toEqual([{ kind: "answer", text: "half an ans (cut off)" }]);
+    expect(whole.items).toEqual([{ kind: "answer", text: "Paris." }]);
+  });
+});

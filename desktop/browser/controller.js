@@ -61,8 +61,8 @@ const noPin = () => {};
 /** @type {(selection: { ok: boolean }) => void} */
 const noAsk = () => {};
 
-function createBrowserController({ parent = () => null, onLog = noLog, onWantPanel = () => {}, onPinWords = noPin, onAskWords = noAsk, onAskShortcut = () => {}, sessionFor = null, dataDir = null, saveDownload = null, network = null } = {}) {
-	const downloads = dataDir && saveDownload ? createDownloads({ dataDir, saveTo: saveDownload, onLog }) : null;
+function createBrowserController({ parent = () => null, onLog = noLog, onWantPanel = () => {}, onPinWords = noPin, onAskWords = noAsk, onAskShortcut = () => {}, sessionFor = null, dataDir = null, saveDownload = null, userDownloadsDir = null, network = null } = {}) {
+	const downloads = dataDir && saveDownload ? createDownloads({ dataDir, saveTo: saveDownload, userDir: userDownloadsDir, onLog }) : null;
 	const tabs = new Map(); // id -> { id, view, hidden, parked, busy, ... } for every LIVE page, whichever chat owns it (reg has the owners, and the pages that are not loaded)
 	const access = network?.allow ? fromAllow(network.allow) : createLocalAccess({ dataDir, tabs }); // "This is my own Mac": the page-by-page address rule (local-access.js)
 	const canReach = (url, who) => access.check(url, who).then((r) => r.ok);

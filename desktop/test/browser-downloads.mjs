@@ -6,6 +6,7 @@ import { downloadIn } from './helpers/window.mjs';
 import { DATA, UI_RE } from './helpers/stack.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -44,7 +45,8 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.once('listening', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const app = await electron.launch({ args: [dir], env: { ...process.env, LLAMA_BROWSER_DOWNLOAD_WAIT_MS: '15000' } });
+const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'user-downloads-'));
+const app = await electron.launch({ args: [dir], env: { ...process.env, LLAMA_BROWSER_DOWNLOAD_WAIT_MS: '15000', MARGIN_DOWNLOADS_DIR: userDir } });
 const staging = path.join(DATA, 'cache', 'downloads-in');
 const chatDl = (chat) => path.join(DATA, 'chats', chat, 'work', 'downloads');
 const ls = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((n) => !n.startsWith('.')).sort() : []);
@@ -69,6 +71,7 @@ try {
 		try { flag = execFileSync('/usr/bin/xattr', ['-p', 'com.apple.quarantine', path.join(chatDl(A), 'report.csv')]).toString(); } catch { /* none */ }
 		check('csv: carries the quarantine flag', flag.startsWith('0081;'), flag);
 	}
+	check('csv: also in the person\'s Downloads folder', fs.readFileSync(path.join(userDir, 'report.csv'), 'utf8') === 'a,b\n1,2\n');
 	r = await click('Download csv');
 	check('the same name is never overwritten', ls(chatDl(A)).includes('report (2).csv') && fs.readFileSync(path.join(chatDl(A), 'report.csv'), 'utf8') === 'a,b\n1,2\n');
 

@@ -19,6 +19,8 @@
 		<h3 class="text-body-sm font-medium">{OWN_MAC_TEXT.TITLE}</h3>
 	</div>
 
+	<p class="text-body-sm text-muted-foreground" data-testid="own-mac-intro">{OWN_MAC_TEXT.INTRO}</p>
+
 	<p class="text-body-sm text-muted-foreground" data-testid="own-mac-warning">
 		{OWN_MAC_TEXT.WARNING}
 	</p>

@@ -596,6 +596,29 @@ describe("createHarness", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it("gives the calls an interruption left unrun the text interruptedResult returns, and the default text without it", async () => {
+    const run = async (extra: { interruptedResult?: () => string }) => {
+      let interrupted = false;
+      const { client } = scriptedClient([[callEvent("first", "second")], []]);
+
+      return collect(
+        client,
+        [
+          tool("first", async (): Promise<ToolResult> => {
+            interrupted = true;
+
+            return { content: "first ran" };
+          }),
+          tool("second"),
+        ],
+        { interrupted: () => interrupted, ...extra },
+      );
+    };
+
+    expect(results(await run({})).map((event) => event.result.content)).toEqual(["first ran", INTERRUPTED_TOOL_RESULT]);
+    expect(results(await run({ interruptedResult: () => "Not run: stopped" })).map((event) => event.result.content)).toEqual(["first ran", "Not run: stopped"]);
+  });
+
   it("asks at the turn limit and starts the turn count again when it goes on", async () => {
     const answers = [true, false];
     const { client } = scriptedClient([[callEvent("read")], [callEvent("read")], []]);

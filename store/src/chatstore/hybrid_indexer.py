@@ -70,6 +70,8 @@ class HybridIndexer:
         else:
             self.pages = None
         self._ctl = threading.Lock()
+        self._skipped = 0  # pieces the embedding model refused even when cut small, since this store started (in memory on purpose: a stored count would need a table and a trigger change)
+        self._skipped_lock = threading.Lock()
         self._plock = threading.Lock()  # the private list: one reader-and-writer at a time (_sync_private)
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -216,7 +218,7 @@ class HybridIndexer:
             source.apply_stamp(stamp)
         self._embedder, self._stop = embedder, threading.Event()
         stop = self._stop
-        worker = IndexWorker(self.sources, embedder, self.is_private, self.idle, self.log, stopping=stop.is_set, hold=self._holding)
+        worker = IndexWorker(self.sources, embedder, self.is_private, self.idle, self.log, stopping=stop.is_set, hold=self._holding, skipped=self.count_skipped)
         self._thread = threading.Thread(target=self._run, args=(worker, stop), name="meaning-index", daemon=True)
         self._thread.start()
 
@@ -279,6 +281,10 @@ class HybridIndexer:
                 source.clear()
             return True
 
+    def count_skipped(self, count: int) -> None:
+        with self._skipped_lock:
+            self._skipped += count
+
     def status(self) -> dict[str, object]:
         """Counts and words only, never any text. When hybrid search is on, no worker runs and the model file is there now (a download that finished after the start), the worker is started
         here: the file is checked first (hybrid_args.py), so a person who switched the search on before the download sees it start without a restart."""
@@ -293,5 +299,6 @@ class HybridIndexer:
             "queued_messages": queued_m, "queued_pages": queued_p, "embedded_messages": embedded_m, "embedded_pages": embedded_p,
             "waiting": "private-list-unknown" if self.enabled() and not self._known else None,  # the worker is held: which chats are private is not known (damaged settings at start)
             "model_file": model_file_word(self.model_file),
+            "skipped_pieces": self._skipped,
             "reason": unusable_reason(self._embedder is not None, self.reason() if self.reason is not None else "", self.enabled(), self.prefs()[0].get(PREF_KEY) == "1", self.model_file),
         }

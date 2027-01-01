@@ -7,7 +7,7 @@ Margin is a local-first agent harness for your Mac: chat, tools, a sandboxed she
 ## What you can do
 
 - **Chat with a local model.** Chats, notes and tasks live in a database on your disk (`~/.margin/chats.db`), not in the browser.
-- **Chat from the terminal.** `margin` opens the same chats as the app, in your terminal (`margin chats` picks one to continue). Details and safety: [ui/apps/margin-cli](ui/apps/margin-cli/README.md) and [docs/SECURITY.md](docs/SECURITY.md#margin-and-the-real-store).
+- **Chat from the terminal.** `margin` opens the same chats as the app, in your terminal (`margin chats` picks one to continue). It is **not in the app download**: build it from source (`cd ui/lib/agent-core && npm ci`, then `cd ../harness && npm ci`, then `cd ../../apps/margin-cli && npm ci && npm run build:all`; run `node dist/bin.js`, or link the package so `margin` is on your PATH). `margin chat` needs the Margin app open, because it uses the app's chats and token. Details and safety: [ui/apps/margin-cli](ui/apps/margin-cli/README.md) and [docs/SECURITY.md](docs/SECURITY.md#margin-and-the-real-store).
 - **Work in a folder you choose.** The model reads and edits files and runs shell commands. The shell is fenced by a macOS sandbox, and the app asks before acting outside the folder (see [Privacy and safety](#privacy-and-safety)).
 - **Keep a memory that lasts.** Pins, summaries and a searchable notebook of every chat (see [Memory](#memory-a-students-notebook)).
 - **See what needs you.** Home shows urgent updates, a catch-up, and your work waiting for review.
@@ -54,9 +54,10 @@ Details, the daily learning job, privacy and limits: [docs/MEMORY.md](docs/MEMOR
 
 **Download a release.** Macs with Apple silicon (M1 or newer), macOS 12 or later. It is **unsigned** (no Apple Developer ID): macOS blocks the first open, and you click **Open Anyway** once in System Settings. Steps: [docs/INSTALL.md](docs/INSTALL.md).
 
-**Current release: 0.2.0.** It needs nothing installed: llama-server and Python are inside the app, and data lives in `~/.margin`. Download `Margin-0.2.0-mac-arm64.dmg` from the [Releases page](https://github.com/botchway44/margin/releases/tag/v0.2.0). Installing 0.2.0 over 0.1.0 moves your data from `~/.llama-ui-lab` to `~/.margin` (0.1.0 needed llama.cpp and uv from Homebrew). See [RELEASE_NOTES.md](RELEASE_NOTES.md).
+**See the [latest release](https://github.com/botchway44/margin/releases/latest).** It needs nothing installed: llama-server and Python are inside the app, and data lives in `~/.margin`. Download the `.dmg` (`Margin-<version>-mac-arm64.dmg`) from it. Installing over 0.1.0 moves your data from `~/.llama-ui-lab` to `~/.margin` (0.1.0 needed llama.cpp and uv from Homebrew). See [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-**You also need a model.** Margin ships none. Suggested models are 4.6 GB to 32.9 GB, and it suggests the largest that fits your Mac's memory. On first run it downloads one for you, or you can point it at a `.gguf` file. See [docs/INSTALL.md](docs/INSTALL.md) and [docs/MODELS.md](docs/MODELS.md).
+**You also need a model.** Margin ships none. <!-- Sizes come from store/src/chatstore/model_catalog.json: suggested models 4.59 GB, shown as 4.6 GB on the first-run screen (Gemma 4 E4B) to 32.9 GB (Qwen4 35B A3B); 'Choose another' also lists Qwen3 4B at 2.5 GB. INSTALL.md and RELEASE_NOTES.md must agree. -->
+Suggested models are about 4.6 GB to 32.9 GB (the smallest model you can pick, under **Choose another**, is 2.5 GB), and it suggests the largest that fits your Mac's memory. On first run it downloads one for you, or you can point it at a `.gguf` file. See [docs/INSTALL.md](docs/INSTALL.md) and [docs/MODELS.md](docs/MODELS.md).
 
 **Run from source** (needs Node 24, uv and llama.cpp):
 
@@ -65,6 +66,14 @@ Details, the daily learning job, privacy and limits: [docs/MEMORY.md](docs/MEMOR
     ./desktop.sh                                     # or the Electron app
 
 More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Known limits
+
+- **The app is unsigned.** macOS blocks the first open. Double-click Margin, click **Done** (macOS 12 to 14 show **OK** or **Cancel** instead), then open System Settings > Privacy & Security, click **Open Anyway** next to "Margin was blocked to protect your Mac", and confirm once. The **Open Anyway** button shows for about an hour after the blocked attempt (on macOS 12: System Preferences > Security & Privacy > General). Steps with pictures: [docs/INSTALL.md](docs/INSTALL.md#3-open-it-the-first-time-macos-will-stop-you-once).
+- **Apple silicon (M1 or newer) and macOS 12 or later only.** There is no Intel build.
+- **No model ships with the app.** On first run it suggests one that fits your Mac and downloads it from Hugging Face.
+- **Upgrading from 0.2.0 is untested.** Back up `~/.margin` first if your chats matter to you.
+- **The model's fetch tool can read Margin's own local ports** once you turn on the first local-access switch (Settings > Tools > This is my own Mac) ([#1029](https://github.com/botchway44/margin/pull/1029)). These switches start **off** for new installs and for upgrades that never changed them ([#1058](https://github.com/botchway44/margin/pull/1058)). See [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Privacy and safety
 
@@ -75,10 +84,10 @@ More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md]
   - Tool servers you add in Connectors get what the model sends them; their favicons are fetched from their sites.
   - If you choose Claude or Codex as summary writer, or turn on the Claude merge, the summarized chat text goes to that service.
   - Web search sends your query to local SearXNG if running, else Brave if you saved a key, else DuckDuckGo.
-  - The browsers reach public sites. Local addresses open only when "This is my own Mac" allows it (on by default in this build, Settings > Tools); Margin's own ports and cloud metadata never do.
+  - The browsers reach public sites. Local addresses open only when "This is my own Mac" allows it (off by default, Settings > Tools); Margin's own ports and cloud metadata never do.
   - Shell commands and sandbox code can reach the internet.
   - A HEIC image loads a small converter script from a CDN.
-- **The shell is fenced for writes, unless you turn the fence's other blocks off.** It runs in a macOS `sandbox-exec` profile and can write only in the chat's folder, the folder you opened, folders you always allow, and folders you approved for that one command. Reads outside `~/.margin` and the internet stay open. "This is my own Mac" (on by default in this build) lets commands reach local ports and sockets, start apps and control other apps; with sockets, apps or Apple Events on, a command can start a process outside the sandbox, so the file limits are best-effort. If the fence cannot run, Margin asks before every command, and an allowed command runs unfenced.
+- **The shell is fenced for writes, unless you turn the fence's other blocks off.** It runs in a macOS `sandbox-exec` profile and can write only in the chat's folder, the folder you opened, folders you always allow, and folders you approved for that one command. Reads outside `~/.margin` and the internet stay open. "This is my own Mac" (off by default; you turn each switch on in Settings > Tools) lets commands reach local ports and sockets, start apps and control other apps; with sockets, apps or Apple Events on, a command can start a process outside the sandbox, so the file limits are best-effort. If the fence cannot run, Margin asks before every command, and an allowed command runs unfenced.
 - **The app asks first.** "Approve tool calls" is set to before each tool, only outside the opened folder (default for new installs), or never. Scheduled jobs wait for approval, and computer control asks before using an app.
 - **Secrets stay in the Keychain** (Google tokens, the job-approval key). The folder summary the model gets skips files that look secret, such as `.env`, but the read tools and shell can still read them if asked.
 - **Known limits.** Reads outside `~/.margin` are not fenced, and other programs running as you can reach the Keychain and the local page token. Full list: [docs/SECURITY.md](docs/SECURITY.md). Private reports: [SECURITY.md](SECURITY.md).

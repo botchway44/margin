@@ -14,7 +14,7 @@ from chatstore.local_access import KEYS, LocalAccess, OwnMac, own_mac_from
 from chatstore.prefs import Prefs
 from chatstore.prefs_routes import change
 
-ALL_ON = OwnMac(True, True, True, True, True, True, False)  # a fresh store: six on by default, the seventh (third-party frames) off
+SIX_ON = OwnMac(True, True, True, True, True, True, False)  # six switches on, the seventh (third-party frames) off: what a person who turned them on has
 ALL_TRUE = OwnMac(*([True] * 7))
 ALL_OFF = OwnMac()
 
@@ -23,31 +23,39 @@ def stored(config: object) -> dict[str, str]:
     return {local_access.CONFIG_KEY: json.dumps(config)}
 
 
-def test_the_default_is_pinned_and_is_on_for_this_build() -> None:
-    """The owner is the only user of this build (D2). Flipping this constant is a decision: this test is what makes it a visible one."""
-    assert local_access.OWN_MAC_DEFAULT is True
+def test_the_default_is_pinned_and_is_off_for_a_new_install() -> None:
+    """C-510: a new install starts with every switch off. Flipping this constant is a decision: this test is what makes it a visible one."""
+    assert local_access.OWN_MAC_DEFAULT is False
 
 
 def test_keys_match_the_fields_in_order() -> None:
     assert KEYS == ("ownMacBrowserLocal", "ownMacShellLocal", "ownMacShellSockets", "ownMacShellLaunch", "ownMacShellAppleEvents", "ownMacShellLongRuns", "ownMacThirdPartyFrames")
-    assert len(KEYS) == len(ALL_ON.as_json())
+    assert len(KEYS) == len(SIX_ON.as_json())
 
 
-def test_a_fresh_store_or_a_config_without_the_keys_means_the_default() -> None:
-    assert own_mac_from({}, fresh=True) == ALL_ON
-    assert own_mac_from(stored({})) == ALL_ON
-    assert own_mac_from(stored({"theme": "dark"})) == ALL_ON
+def test_a_fresh_store_or_a_config_without_the_keys_is_off() -> None:
+    """C-510: a new install, and an install from before the switches existed that never saved one, has every switch off."""
+    assert own_mac_from({}, fresh=True) == ALL_OFF
+    assert own_mac_from(stored({})) == ALL_OFF
+    assert own_mac_from(stored({"theme": "dark"})) == ALL_OFF
 
 
 def test_a_missing_key_follows_the_constant(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(local_access, "OWN_MAC_DEFAULT", False)
-    assert own_mac_from({}, fresh=True) == ALL_OFF
-    assert own_mac_from(stored({"ownMacShellLocal": True})) == OwnMac(shell_local=True)
+    monkeypatch.setattr(local_access, "OWN_MAC_DEFAULT", True)
+    assert own_mac_from({}, fresh=True) == SIX_ON
+    assert own_mac_from(stored({"ownMacShellLocal": False})) == OwnMac(True, False, True, True, True, True, False)
+
+
+def test_a_stored_true_stays_true_and_a_stored_false_stays_false() -> None:
+    """C-510: the default only fills a missing key; what the person saved is never changed."""
+    assert own_mac_from(stored({key: True for key in KEYS[:6]})) == SIX_ON
+    assert own_mac_from(stored({"ownMacBrowserLocal": True})) == OwnMac(browser_local=True)  # the others, never saved, are off
+    assert own_mac_from(stored({key: False for key in KEYS})) == ALL_OFF
 
 
 def test_a_boolean_is_the_answer_and_wins_over_the_default() -> None:
     assert own_mac_from(stored({key: False for key in KEYS})) == ALL_OFF
-    assert own_mac_from(stored({"ownMacShellSockets": False})) == OwnMac(True, True, False, True, True, True, False)
+    assert own_mac_from(stored({key: True for key in KEYS[:6]} | {"ownMacShellSockets": False})) == OwnMac(True, True, False, True, True, True, False)
     assert own_mac_from(stored({key: True for key in KEYS})) == ALL_TRUE
 
 
@@ -56,7 +64,7 @@ def test_a_present_value_that_is_not_a_boolean_is_off(value: object) -> None:
     """Fail closed (D2): only a missing key takes the default. A mutation that treats a non-boolean as ON fails here."""
     got = own_mac_from(stored({"ownMacShellLocal": value}))
     assert got.shell_local is False
-    assert got.browser_local is True  # the others are untouched
+    assert got == ALL_OFF  # the others, never saved, are off too
 
 
 @pytest.mark.parametrize("raw", ["{not json", "[1, 2]", '"text"', "null", "123"])
@@ -100,7 +108,7 @@ def test_the_mirror_is_written_private_and_whole(tmp_path: Path) -> None:
     access = LocalAccess(prefs, tmp_path, (8124,))
     access.write_mirror()
     state = tmp_path / "local-access" / "state.json"
-    assert json.loads(state.read_text()) == {"switches": ALL_ON.as_json(), "ports": [6026, 8124, 8888]}
+    assert json.loads(state.read_text()) == {"switches": ALL_OFF.as_json(), "ports": [6026, 8124, 8888]}
     assert stat.S_IMODE(state.stat().st_mode) == 0o600
     assert stat.S_IMODE(state.parent.stat().st_mode) == 0o700
     assert sorted(os.listdir(state.parent)) == ["state.json"]  # the temporary file is gone: an atomic rename
@@ -161,7 +169,7 @@ def _access(tmp_path: Path) -> tuple[Prefs, LocalAccess]:
 
 def test_only_a_store_with_no_settings_file_at_all_gets_the_default(tmp_path: Path) -> None:
     _, access = _access(tmp_path)
-    assert access.own_mac() == ALL_ON
+    assert access.own_mac() == ALL_OFF  # C-510: the default is off
 
 
 def test_a_corrupt_settings_file_turns_every_switch_off_and_stays_off_after_a_restart(tmp_path: Path) -> None:
@@ -233,9 +241,9 @@ def test_a_r4_the_switches_and_the_state_of_the_file_come_from_one_read(tmp_path
 # ---- the seventh switch: third-party frames in a local tab (hidden browser), OFF by default ------------------------------------------------------------------------
 
 def test_the_third_party_frames_default_is_its_own_constant_and_is_off() -> None:
-    """Pinned: the six others default ON; this one defaults OFF (a public iframe in a local tab runs where the local-reach key is)."""
-    assert local_access.THIRD_PARTY_FRAMES_DEFAULT is False and local_access.OWN_MAC_DEFAULT is True
-    assert local_access.default_for("ownMacThirdPartyFrames") is False and local_access.default_for("ownMacShellLocal") is True
+    """Pinned: all seven default OFF (C-510); this one has its own constant (a public iframe in a local tab runs where the local-reach key is)."""
+    assert local_access.THIRD_PARTY_FRAMES_DEFAULT is False and local_access.OWN_MAC_DEFAULT is False
+    assert local_access.default_for("ownMacThirdPartyFrames") is False and local_access.default_for("ownMacShellLocal") is False
     assert own_mac_from({}, fresh=True).third_party_frames is False
     assert own_mac_from(stored({})).third_party_frames is False, "a missing key is OFF"
     assert own_mac_from(stored({"ownMacThirdPartyFrames": True})).third_party_frames is True

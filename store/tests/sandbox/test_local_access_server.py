@@ -40,16 +40,20 @@ def test_a_saved_flip_reaches_the_next_shell_command_and_the_mirror(tmp_path: Pa
     base = f"http://127.0.0.1:{server.server_port}"
     state = world.data / "local-access" / "state.json"
     try:
-        assert json.loads(state.read_text())["switches"] == OwnMac(True, True, True, True, True, True).as_json(), "written at start"
+        assert json.loads(state.read_text())["switches"] == OwnMac().as_json(), "written at start: a new install has every switch off (C-510)"
         token = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/ui-token", headers={"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin"})))["token"]
 
         def shell(body: dict[str, object]) -> None:
             request = urllib.request.Request(base + "/api/shell/run", json.dumps(body).encode(), {"content-type": "application/json", "x-margin-ui": token, "x-conversation-id": "a"})
             urllib.request.urlopen(request).read()
 
-        shell({"command": "echo 1", "own_mac": {"shell_local": False}, "margin_ports": []})  # the body cannot say what is on
-        assert seen[-1].own_mac.shell_local is True and {6026, 8123, 8124} <= set(seen[-1].margin_ports)
-        save = {"key": CONFIG_KEY, "value": json.dumps({"ownMacShellLocal": False, "ownMacShellLongRuns": False})}
+        shell({"command": "echo 1", "own_mac": {"shell_local": True}, "margin_ports": []})  # the body cannot say what is on
+        assert seen[-1].own_mac.shell_local is False and {6026, 8123, 8124} <= set(seen[-1].margin_ports)
+        turn_on = {"key": CONFIG_KEY, "value": json.dumps({"ownMacShellLocal": True, "ownMacShellSockets": True})}  # the owner turns two on in settings
+        urllib.request.urlopen(urllib.request.Request(base + "/api/prefs", json.dumps(turn_on).encode(), {"content-type": "application/json"})).read()
+        shell({"command": "echo 1b"})
+        assert seen[-1].own_mac.shell_local is True and seen[-1].own_mac.shell_sockets is True and seen[-1].own_mac.shell_launch is False
+        save = {"key": CONFIG_KEY, "value": json.dumps({"ownMacShellLocal": False, "ownMacShellLongRuns": False, "ownMacShellSockets": True})}
         urllib.request.urlopen(urllib.request.Request(base + "/api/prefs", json.dumps(save).encode(), {"content-type": "application/json"})).read()
         shell({"command": "echo 2"})
         assert seen[-1].own_mac.shell_local is False and seen[-1].own_mac.shell_long_runs is False and seen[-1].own_mac.shell_sockets is True

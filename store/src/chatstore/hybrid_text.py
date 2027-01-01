@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 
-PIECE_CHARS = 900  # bge-small reads about 512 tokens; the benchmark cut at 900 characters
+PIECE_CHARS = 900  # the largest piece (the benchmark cut at 900 characters). bge-small reads 512 tokens, so a token-dense piece can be refused: it is cut further, see hybrid_fit.py
+QUERY_CHARS = 400  # a question the model refuses as too long is embedded from its first 400 characters (hybrid_embedder.py)
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "  # queries only; documents get none
 
 

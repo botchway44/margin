@@ -19,6 +19,8 @@ const DEFAULT_TIMEOUT_SECONDS = 120;
 export const SHELL_TOOL = BuiltInTool.SERVER_EXEC_SHELL_COMMAND;
 
 export interface ShellEnv {
+  /** the repeat guard said stop: the run ends after this step (set by createRunTools from ToolEnv.onLoopStop) */
+  onLoopStop?: () => void;
   store: StoreClient;
   conversationId: string;
   /** the folder commands start in: `--folder` (real path), or the chat's own work folder with --no-cwd */
@@ -115,6 +117,8 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
     if (live.length && !env.approval) return refuse(`Blocked: ${[...new Set(live)].join(", ")} is the owner's live Margin data, which margin-cli never reads or writes. Do not try another way around this.`, "live-path");
 
     const verdict = loopGuard.check(SHELL_TOOL, argsJson);
+
+    if (verdict.action === "stop") env.onLoopStop?.();
 
     if (verdict.action !== "run") return refuse(REPEAT_BLOCKED_MESSAGE(SHELL_TOOL, verdict.action === "block" ? verdict.times : 3), "repeat");
 

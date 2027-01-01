@@ -1,7 +1,5 @@
 # store/tests
 
-The plan and the reasons are in docs/plans/store-tests-tidy.md (C-435).
-
 ## Rules
 
 - A test lives in a folder named after the `chatstore` module it tests (`fence_run.py` -> `sandbox/`). While the move is under way, the files still in this folder are listed in `repo/test_tests_layout.py` (`TOP_LEVEL`); a new test never goes there.

@@ -2,7 +2,7 @@
 
 Order: NEW rows (queued by a trigger or a page write) in small batches, always; OLD rows (backfill: migration, a new stamp, a rebuilt chat) in batches of 64, only while the chat model is idle.
 Never blocks a request: it takes the store's lock only for short reads and the one transaction that writes a row's vectors. The embedder's own bounded waits apply.
-A model that is unavailable pauses the worker (1, 5, then 30 minutes) and leaves every queue intact. Log lines hold a reason written by this package, never a person's text.
+A model that is unavailable pauses the worker (1, 5, then 30 minutes) and leaves every queue intact. An input the model cannot take (too many tokens) is cut and, at worst, skipped (hybrid_fit.py): it never pauses the worker. Log lines hold a reason written by this package, never a person's text.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable, Sequence
 
 from .hybrid_embedder import Embedder, EmbeddingUnavailable
+from .hybrid_fit import Part, fit
 from .hybrid_sources import Source, Unit
 from .hybrid_text import pieces, text_sha
 from .hybrid_vectors import Key
@@ -34,8 +35,10 @@ class IndexWorker:
         clock: Callable[[], float] = time.monotonic,
         stopping: Callable[[], bool] = lambda: False,
         hold: Callable[[], bool] = lambda: False,
+        skipped: Callable[[int], None] = lambda count: None,
     ) -> None:
         self.sources, self.embedder, self.is_private, self.idle, self.log, self.clock, self.stopping = sources, embedder, is_private, idle, log, clock, stopping
+        self.skipped = skipped  # told how many pieces the model refused even when cut small (the status route counts them)
         self.hold = hold  # True: do nothing at all and leave every queue as it is (the private chat list is not known)
         self._failures = 0
         self._retry_at = 0.0
@@ -66,7 +69,7 @@ class IndexWorker:
         return False
 
     def _run(self, source: Source, keys: Sequence[Key]) -> None:
-        """Embed a batch. A failure that is not "the model is unavailable" is blamed on a row, not on the batch: the rows are retried ONE AT A TIME so the good ones go through.
+        """Embed a batch. (An input that is too long never gets here: `_embed` cuts it.) A failure that is not "the model is unavailable" is blamed on a row, not on the batch: the rows are retried ONE AT A TIME so the good ones go through.
         If EVERY row fails, the fault is the model's (or the batch's), so the worker pauses and no row is charged an attempt. Only a row that fails alone while its siblings succeed counts
         an attempt (a lone row counts too once this worker has embedded something since it last paused, so a poison row at the end of the queue still goes)."""
         try:
@@ -116,16 +119,24 @@ class IndexWorker:
                 continue
             work.append((unit, parts, shas))
         flat = [p for _, parts, _ in work for p in parts]
-        vectors: list[Sequence[float]] = []
+        fitted: list[list[Part]] = []
+        skipped = 0
         for start in range(0, len(flat), PIECE_BATCH):
             if self.stopping():
                 return
-            vectors.extend(self.embedder.embed(flat[start : start + PIECE_BATCH]))
+            batch = flat[start : start + PIECE_BATCH]
+            result = fit(self.embedder.embed, batch, self.stopping)
+            if len(result.per_text) != len(batch):
+                return  # stopping
+            fitted.extend(result.per_text)
+            skipped += result.skipped
         if flat:
             self._healthy = True
-        if len(vectors) != len(flat):
-            raise EmbeddingUnavailable("the embedder returned a different number of vectors")
         at = 0
-        for unit, parts, shas in work:
-            source.commit(unit, list(zip(shas, vectors[at : at + len(parts)])))  # False: the row changed or was deleted meanwhile; it stays queued (or is gone) and is read again
+        for unit, parts, _ in work:
+            # A piece the model refused is stored as its cut parts (their own shas). Known cost: if the same text is queued again it is embedded again, because the stored shas are not the pieces' shas.
+            source.commit(unit, [(text_sha(text), vector) for piece in fitted[at : at + len(parts)] for text, vector in piece])  # False: the row changed or was deleted meanwhile; it stays queued (or is gone) and is read again
             at += len(parts)
+        if skipped:
+            self.skipped(skipped)
+            self.log(f"chatstore: meaning index skipped {skipped} piece(s) the embedding model cannot take (too many tokens)")  # a count and a reason, never text

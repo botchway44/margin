@@ -28,5 +28,5 @@ def unusable_reason(running: bool, refused: str, enabled: bool, pref_on: bool, m
 def hybrid_status(indexer: HybridIndexer | None) -> dict[str, object]:
     """The body of GET /api/search/hybrid/status. No indexer (not built here): off, nothing queued or embedded."""
     if indexer is None:
-        return {"mode": "off", "model": "missing", "queued_messages": 0, "queued_pages": 0, "embedded_messages": 0, "embedded_pages": 0, "waiting": None, "model_file": "missing", "reason": ""}
+        return {"mode": "off", "model": "missing", "queued_messages": 0, "queued_pages": 0, "embedded_messages": 0, "embedded_pages": 0, "waiting": None, "model_file": "missing", "skipped_pieces": 0, "reason": ""}
     return indexer.status()

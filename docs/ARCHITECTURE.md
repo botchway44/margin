@@ -17,7 +17,7 @@ We use it as a learning chat. Later it can be the front end for tools such as em
 - `desktop/` and `desktop.sh` are the Electron app. See [Desktop app](DESKTOP.md).
 - `run.sh` starts the store and llama-server together (with vision, the MTP drafter and the UI).
 - `browser/` holds the hidden browser's daemon and page script. See [Browsers and computer control](BROWSER-AND-COMPUTER.md).
-- Browser downloads: `desktop/browser/downloads.js` saves each one under a random name in `<data>/cache/downloads-in/`; the store (`browser_files.py`) moves it into the chat's `work/downloads/` (or `<data>/browser-downloads/` for a tab no chat drove).
+- Browser downloads: `desktop/browser/downloads.js` saves each one under a random name in `<data>/cache/downloads-in/` and copies it into the person's Downloads folder (`user-downloads.js`); the store (`browser_files.py`) then moves it into the chat's `work/downloads/` (or `<data>/browser-downloads/` for a tab no chat drove).
 - `scripts/` holds `logs.py`, `memory.sh`, the release scripts (`release.sh`, `release_scan.py`), the type-check scripts (`typecheck.sh`, `typecheck-store.sh`) and `ci/` (license, secret and svelte-check gates).
 
 ## How the parts talk
@@ -76,7 +76,7 @@ Where in the code: `store/src/chatstore/{schedule,approval,agent_run,model_gate,
 
 The page lists services and checks their health. Each tool has one setting, and the setting is a ceiling: a tool is usable only when the job's signed access list and the setting both allow it.
 
-Where in the code: `store/src/chatstore/connectors/{health,permissions,base}.py`, `ui/apps/chat/src/lib/utils/connector-entries.ts` (the six words and their shapes), `docs/plans/connectors.md`.
+Where in the code: `store/src/chatstore/connectors/{health,permissions,base}.py`, `ui/apps/chat/src/lib/utils/connector-entries.ts` (the six words and their shapes).
 
 ### 7. What stays on this Mac, and what can leave
 

@@ -219,8 +219,11 @@ def test_routes(tmp_path: Path, site: int, monkeypatch: pytest.MonkeyPatch) -> N
             return e.code, json.loads(e.read())
 
     try:
+        fresh = post("/api/web/fetch", {"url": f"http://127.0.0.1:{site}/text", "maxChars": 500})[1]["content"]
+        assert fresh.startswith("Could not read") and "plain words" not in fresh  # C-510: the switch is off in a fresh store, so the route refuses the local fixture
+        prefs.set(CONFIG_KEY, json.dumps({"ownMacBrowserLocal": True}))
         code, reply = post("/api/web/fetch", {"url": f"http://127.0.0.1:{site}/text", "maxChars": 500})
-        assert code == 200 and "plain words" in reply["content"]  # C-496: the switch is on in a fresh store, so the route reads the local fixture
+        assert code == 200 and "plain words" in reply["content"]  # C-496: turned on in settings, the route reads the local fixture
         assert post("/api/web/fetch", {"url": "http://169.254.169.254/"})[1]["content"].startswith("Could not read")
         prefs.set(CONFIG_KEY, json.dumps({"ownMacBrowserLocal": False}))  # the live switch, read per call
         off = post("/api/web/fetch", {"url": f"http://127.0.0.1:{site}/text"})[1]["content"]

@@ -218,7 +218,7 @@ import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdat
 	<!-- a model Margin picked by itself (nobody chose it): said once, with a way to Models -->
 	<FoundModelNotice />
 
-	<!-- "This is my own Mac" is on by default: said once after the upgrade, with a way to Settings > Tools -->
+	<!-- "This is my own Mac" is off by default; said once to a person who has a switch on, with a way to Settings > Tools -->
 	<OwnMacHomeNote />
 
 	<HomeBrief failed={gate.view === 'error'} {loaded} needs={snap?.needs?.total ?? 0} {notice} onapprove={approveCatchup} onopenrun={openCatchupRun} onrefresh={checkNow} {pill} todos={forYou.length} topics={topics.length} />

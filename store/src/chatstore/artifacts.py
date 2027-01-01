@@ -17,6 +17,7 @@ store's address, which would let it call the store's API.
 
 from __future__ import annotations
 
+import errno
 import os
 import stat
 from collections.abc import Callable
@@ -48,6 +49,10 @@ class ArtifactError(ValueError):
     pass
 
 
+class ArtifactDenied(ArtifactError):
+    """The disk said no (EPERM/EACCES): on a Mac that is usually a privacy permission, which the page can explain."""
+
+
 def kind_of(name: str) -> str:
     ext = Path(name).suffix.lower()
     for kind, exts in KINDS.items():
@@ -56,28 +61,33 @@ def kind_of(name: str) -> str:
     return "other"
 
 
-def read_nofollow(root: Path, parts: list[str], take: int, limit: int | None = None) -> bytes:
+def read_nofollow(root: Path, parts: list[str], take: int, limit: int | None = None, allow_links: bool = False) -> bytes:
     """The first `take` bytes of the file `root/<parts>`, reached from the open folder one piece at a time with O_NOFOLLOW (a link anywhere on the
     way is refused) and checked on the OPEN file: a plain file with one hard link, and (when `limit` is given) not over it. Nothing is checked on a
-    path and opened later, so a file swapped for a link in between cannot be read."""
+    path and opened later, so a file swapped for a link in between cannot be read. `allow_links` (the Mac browser only) also reads a file with more than one
+    hard link; a symbolic link is never followed. A pipe, socket or device is refused before it is opened."""
     flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
     opened: list[int] = []
     try:
         opened.append(os.open(root, flags | os.O_DIRECTORY))
         for part in parts[:-1]:
             opened.append(os.open(part, flags | os.O_DIRECTORY, dir_fd=opened[-1]))
+        if not stat.S_ISREG(os.stat(parts[-1], dir_fd=opened[-1], follow_symlinks=False).st_mode):
+            raise ArtifactError("no such file")  # a link, pipe, socket or device is never opened
         fd = os.open(parts[-1], flags | os.O_NONBLOCK, dir_fd=opened[-1])
         opened.append(fd)
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             raise ArtifactError("no such file")
-        if info.st_nlink > 1:
+        if info.st_nlink > 1 and not allow_links:
             raise ArtifactError("that file is linked from another place")
         if limit is not None and info.st_size > limit:
             raise ArtifactError("that file is over 10 MB")
         with os.fdopen(os.dup(fd), "rb") as handle:
             return handle.read(take)
     except OSError as error:  # a link (ELOOP), a missing piece, a name too long for the disk: all "no such file"
+        if error.errno in (errno.EPERM, errno.EACCES):
+            raise ArtifactDenied("no such file") from error
         raise ArtifactError("no such file") from error
     finally:
         for fd in opened:

@@ -10,8 +10,8 @@ past a save, so a flip works on the next call without a restart (D8). Rules for 
 - the value is exactly `true` or `false`: that is the answer;
 - anything else (a string, a number, null, a broken config text): OFF.
 
-`OWN_MAC_DEFAULT` is the ONE constant that decides what a fresh or upgraded install gets (the page has its twin in settings.constants.ts: OWN_MAC_DEFAULT).
-The owner is the only user of this build, so it is ON; a public release flips this one line (sandbox/test_local_access.py pins the value).
+`OWN_MAC_DEFAULT` is the ONE constant that decides what a fresh or upgraded install gets (the page has its twin in ui/apps/chat/src/lib/constants/own-mac.constants.ts: OWN_MAC_DEFAULT).
+It is OFF (C-510): a new install, and an install that never saved a switch, gets none of them. A switch the person saved as true or false keeps that value.
 
 Some things stay closed whatever a switch says (D3): Margin's own TCP ports (`margin_ports`), Margin's single-instance socket, and the ways to start or hand
 Margin a folder. This module only names the ports; fence_profile.py and the browsers apply them.
@@ -33,7 +33,7 @@ from pathlib import Path
 from .prefs import Prefs
 from .shell_limits import ShellLimits, limits_for
 
-OWN_MAC_DEFAULT = True  # THE one constant: what a missing switch means (D2). A public release sets it to False.
+OWN_MAC_DEFAULT = False  # THE one constant: what a missing switch means (D2). OFF for a new install (C-510): an install that never saved a switch gets none of them.
 THIRD_PARTY_FRAMES_DEFAULT = False  # the seventh switch is a separate constant and is OFF by default: with it on a public iframe in a local tab runs where the local-reach key is (pinned by a test)
 CONFIG_KEY = "Margin.config"  # the prefs.json key the settings page keeps its whole config under (storage.constants.ts)
 MIRROR_DIR = "local-access"

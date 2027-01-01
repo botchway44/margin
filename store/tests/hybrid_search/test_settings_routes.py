@@ -10,7 +10,7 @@ from wire_fakes import TopicEmbedder, rig
 from chatstore.downloads_api import DownloadManager
 
 CHAT = [("user", "my car needs new tires"), ("assistant", "ok, I will book it"), ("user", "tell me about lodging")]
-STATUS_KEYS = {"mode", "model", "queued_messages", "queued_pages", "embedded_messages", "embedded_pages", "waiting", "model_file", "reason"}
+STATUS_KEYS = {"mode", "model", "queued_messages", "queued_pages", "embedded_messages", "embedded_pages", "waiting", "model_file", "skipped_pieces", "reason"}
 REMOVE = "/api/search/hybrid/remove"
 
 
@@ -19,7 +19,7 @@ def counts(db: Path, *tables: str) -> list[int]:
         return [int(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]) for t in tables]
 
 
-def test_status_keeps_its_seven_fields_and_adds_whether_the_model_file_is_there(tmp_path: Path) -> None:
+def test_status_keeps_its_fields_and_adds_whether_the_model_file_is_there(tmp_path: Path) -> None:
     here = {"on": False}
     with rig(tmp_path, on=False, model_file=lambda: here["on"]) as r:
         missing = r.json("/api/search/hybrid/status")
