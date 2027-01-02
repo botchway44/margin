@@ -2,24 +2,22 @@
 
 [![CI](https://github.com/botchway44/margin/actions/workflows/ci.yml/badge.svg)](https://github.com/botchway44/margin/actions/workflows/ci.yml)
 
+## Demo
+
+[![A short preview of Margin: an interactive drawing, the whiteboard, a scheduled task and the Systems page](docs/images/demo.gif)](https://github.com/botchway44/margin/releases/download/v0.3.0/Margin-demo-4K.mp4)
+
+<sub><a href="https://github.com/botchway44/margin/releases/download/v0.3.0/Margin-demo-4K.mp4">Watch the full demo</a> (7.5 minutes, 4K, captions, no sound, 46 MB download). It uses invented demo data.</sub>
+
 Margin is a local-first agent harness for your Mac: chat, tools, a sandboxed shell and scheduled jobs. Its memory works like a student's notebook. A daily Home page shows what needs you. The model runs on your computer through llama.cpp, and your chats and files stay on your machine by default.
 
 ## What you can do
 
-- **Chat with a local model.** Chats, notes and tasks live in a database on your disk (`~/.margin/chats.db`), not in the browser.
-- **Chat from the terminal.** `margin` opens the same chats as the app, in your terminal (`margin chats` picks one to continue). It is **not in the app download**: build it from source (`cd ui/lib/agent-core && npm ci`, then `cd ../harness && npm ci`, then `cd ../../apps/margin-cli && npm ci && npm run build:all`; run `node dist/bin.js`, or link the package so `margin` is on your PATH). `margin chat` needs the Margin app open, because it uses the app's chats and token. Details and safety: [ui/apps/margin-cli](ui/apps/margin-cli/README.md) and [docs/SECURITY.md](docs/SECURITY.md#margin-and-the-real-store).
-- **Work in a folder you choose.** The model reads and edits files and runs shell commands. The shell is fenced by a macOS sandbox, and the app asks before acting outside the folder (see [Privacy and safety](#privacy-and-safety)).
-- **Keep a memory that lasts.** Pins, summaries and a searchable notebook of every chat (see [Memory](#memory-a-students-notebook)).
-- **See what needs you.** Home shows urgent updates, a catch-up, and your work waiting for review.
-- **Schedule jobs.** "Every weekday at 9, summarise this page." A job does not run until you approve its exact text in a native Mac dialog.
-- **Group work in Projects.** A project holds chats and folders. Deleting it keeps its chats.
-- **Ask about a selection.** Select words, or draw an area or shapes on an image, a web page or a PDF, add a comment, and send it to the model with Add to chat: [docs/ASK.md](docs/ASK.md).
-- **Draw on a whiteboard** that you and the assistant both edit: [docs/WHITEBOARD-TEMPLATES.md](docs/WHITEBOARD-TEMPLATES.md).
-- **Browse a chat's files** in a small Finder, with Show in Finder (desktop app): [docs/DESKTOP.md](docs/DESKTOP.md).
-- **Use a browser beside the chat.** The model's own browser is hidden and signed out. Your signed-in browser opens only after Margin asks. If it is not there, the hidden one does the job and says so; the floating Ask toolbar asks about a selection. Computer control of Mac apps is off by default: [docs/BROWSER-AND-COMPUTER.md](docs/BROWSER-AND-COMPUTER.md).
-- **Connect Google** (Gmail, Calendar, Drive, Sheets, Contacts, Tasks) with a Google client you create. Read-only by default; each Sheets change needs your approval.
-- **Watch the parts** on the Systems page: status dots and a chart of model activity.
-- **Search the web and run code in a sandbox.** Search uses local SearXNG, a Brave key, or DuckDuckGo. Only SearXNG and the code sandbox need a container (OrbStack or Docker).
+- **Chat with a local model** that reads and edits files and runs commands in the folder you choose. It asks before acting outside it ([Privacy and safety](#privacy-and-safety)).
+- **Keep a memory that lasts:** pins, summaries and a searchable notebook of every chat ([Memory](#memory-a-students-notebook)).
+- **Schedule jobs.** A job runs only after you approve its exact text, and Home shows what needs you ([scheduled tasks](docs/SCHEDULED-JOBS.md)).
+- **Think with it:** a shared [whiteboard](docs/WHITEBOARD-TEMPLATES.md), [ask about a selection](docs/ASK.md), [files](docs/DESKTOP.md) and a [browser](docs/BROWSER-AND-COMPUTER.md) beside the chat, and projects.
+- **Connect more:** [Google](docs/google-connector.md), tool servers, web search and a code sandbox.
+- **Use the terminal:** `margin` opens the same chats ([build it from source](ui/apps/margin-cli/README.md); it is not in the app download).
 
 ## Screenshots
 
