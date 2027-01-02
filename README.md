@@ -2,24 +2,22 @@
 
 [![CI](https://github.com/botchway44/margin/actions/workflows/ci.yml/badge.svg)](https://github.com/botchway44/margin/actions/workflows/ci.yml)
 
+## Demo
+
+[![A short preview of Margin: an interactive drawing, the whiteboard, a scheduled task and the Systems page](docs/images/demo.gif)](https://github.com/botchway44/margin/releases/download/v0.3.0/Margin-demo-1080p.mp4)
+
+<sub><a href="https://github.com/botchway44/margin/releases/download/v0.3.0/Margin-demo-1080p.mp4">Watch the full demo</a> (7.5 minutes, 1080p, captions, no sound, 10 MB download). It uses invented demo data.</sub>
+
 Margin is a local-first agent harness for your Mac: chat, tools, a sandboxed shell and scheduled jobs. Its memory works like a student's notebook. A daily Home page shows what needs you. The model runs on your computer through llama.cpp, and your chats and files stay on your machine by default.
 
 ## What you can do
 
-- **Chat with a local model.** Chats, notes and tasks live in a database on your disk (`~/.margin/chats.db`), not in the browser.
-- **Chat from the terminal.** `margin` opens the same chats as the app, in your terminal (`margin chats` picks one to continue). It is **not in the app download**: build it from source (`cd ui/lib/agent-core && npm ci`, then `cd ../harness && npm ci`, then `cd ../../apps/margin-cli && npm ci && npm run build:all`; run `node dist/bin.js`, or link the package so `margin` is on your PATH). `margin chat` needs the Margin app open, because it uses the app's chats and token. Details and safety: [ui/apps/margin-cli](ui/apps/margin-cli/README.md) and [docs/SECURITY.md](docs/SECURITY.md#margin-and-the-real-store).
-- **Work in a folder you choose.** The model reads and edits files and runs shell commands. The shell is fenced by a macOS sandbox, and the app asks before acting outside the folder (see [Privacy and safety](#privacy-and-safety)).
-- **Keep a memory that lasts.** Pins, summaries and a searchable notebook of every chat (see [Memory](#memory-a-students-notebook)).
-- **See what needs you.** Home shows urgent updates, a catch-up, and your work waiting for review.
-- **Schedule jobs.** "Every weekday at 9, summarise this page." A job does not run until you approve its exact text in a native Mac dialog.
-- **Group work in Projects.** A project holds chats and folders. Deleting it keeps its chats.
-- **Ask about a selection.** Select words, or draw an area or shapes on an image, a web page or a PDF, add a comment, and send it to the model with Add to chat: [docs/ASK.md](docs/ASK.md).
-- **Draw on a whiteboard** that you and the assistant both edit: [docs/WHITEBOARD-TEMPLATES.md](docs/WHITEBOARD-TEMPLATES.md).
-- **Browse a chat's files** in a small Finder, with Show in Finder (desktop app): [docs/DESKTOP.md](docs/DESKTOP.md).
-- **Use a browser beside the chat.** The model's own browser is hidden and signed out. Your signed-in browser opens only after Margin asks. If it is not there, the hidden one does the job and says so; the floating Ask toolbar asks about a selection. Computer control of Mac apps is off by default: [docs/BROWSER-AND-COMPUTER.md](docs/BROWSER-AND-COMPUTER.md).
-- **Connect Google** (Gmail, Calendar, Drive, Sheets, Contacts, Tasks) with a Google client you create. Read-only by default; each Sheets change needs your approval.
-- **Watch the parts** on the Systems page: status dots and a chart of model activity.
-- **Search the web and run code in a sandbox.** Search uses local SearXNG, a Brave key, or DuckDuckGo. Only SearXNG and the code sandbox need a container (OrbStack or Docker).
+- **Chat with a local model** that reads and edits files and runs commands in the folder you choose. It asks before acting outside it ([Privacy and safety](#privacy-and-safety)).
+- **Keep a memory that lasts:** pins, summaries and a searchable notebook of every chat ([Memory](#memory-a-students-notebook)).
+- **Schedule jobs.** A job runs only after you approve its exact text, and Home shows what needs you ([scheduled tasks](docs/SCHEDULED-JOBS.md)).
+- **Think with it:** a shared [whiteboard](docs/WHITEBOARD-TEMPLATES.md), [ask about a selection](docs/ASK.md), [files](docs/DESKTOP.md) and a [browser](docs/BROWSER-AND-COMPUTER.md) beside the chat, and projects.
+- **Connect more:** [Google](docs/google-connector.md), tool servers, web search and a code sandbox.
+- **Use the terminal:** `margin` opens the same chats ([build it from source](ui/apps/margin-cli/README.md); it is not in the app download).
 
 ## Screenshots
 
@@ -77,20 +75,12 @@ More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md]
 
 ## Privacy and safety
 
-- **Local by default.** Data is in `~/.margin`, which is not encrypted: treat it as private.
-- **What can leave your Mac.**
-  - Model downloads come from Hugging Face.
-  - Google data is fetched only if you connect an account.
-  - Tool servers you add in Connectors get what the model sends them; their favicons are fetched from their sites.
-  - If you choose Claude or Codex as summary writer, or turn on the Claude merge, the summarized chat text goes to that service.
-  - Web search sends your query to local SearXNG if running, else Brave if you saved a key, else DuckDuckGo.
-  - The browsers reach public sites. Local addresses open only when "This is my own Mac" allows it (off by default, Settings > Tools); Margin's own ports and cloud metadata never do.
-  - Shell commands and sandbox code can reach the internet.
-  - A HEIC image loads a small converter script from a CDN.
-- **The shell is fenced for writes, unless you turn the fence's other blocks off.** It runs in a macOS `sandbox-exec` profile and can write only in the chat's folder, the folder you opened, folders you always allow, and folders you approved for that one command. Reads outside `~/.margin` and the internet stay open. "This is my own Mac" (off by default; you turn each switch on in Settings > Tools) lets commands reach local ports and sockets, start apps and control other apps; with sockets, apps or Apple Events on, a command can start a process outside the sandbox, so the file limits are best-effort. If the fence cannot run, Margin asks before every command, and an allowed command runs unfenced.
-- **The app asks first.** "Approve tool calls" is set to before each tool, only outside the opened folder (default for new installs), or never. Scheduled jobs wait for approval, and computer control asks before using an app.
-- **Secrets stay in the Keychain** (Google tokens, the job-approval key). The folder summary the model gets skips files that look secret, such as `.env`, but the read tools and shell can still read them if asked.
-- **Known limits.** Reads outside `~/.margin` are not fenced, and other programs running as you can reach the Keychain and the local page token. Full list: [docs/SECURITY.md](docs/SECURITY.md). Private reports: [SECURITY.md](SECURITY.md).
+- **Local by default.** Data stays in `~/.margin`. It is not encrypted, so treat it as private.
+- **What can leave your Mac:** model downloads (Hugging Face), web searches (local SearXNG, Brave or DuckDuckGo), web pages you or the model open, and anything shell commands or sandbox code send. Also Google, tool servers (and their icons), and Claude or Codex summaries, only if you set them up. Opening a HEIC image loads a converter from a CDN.
+- **It asks first.** You choose when tool calls need approval, and scheduled jobs always wait for it. The shell writes only in folders you allow, but **it can read outside them** and use the internet.
+- **Secrets** such as Google tokens stay in the Keychain, though other programs running as you can reach it.
+
+Full details and known limits: [docs/SECURITY.md](docs/SECURITY.md). Private reports: [SECURITY.md](SECURITY.md).
 
 ## How it is put together
 
