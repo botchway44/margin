@@ -75,20 +75,12 @@ More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md]
 
 ## Privacy and safety
 
-- **Local by default.** Data is in `~/.margin`, which is not encrypted: treat it as private.
-- **What can leave your Mac.**
-  - Model downloads come from Hugging Face.
-  - Google data is fetched only if you connect an account.
-  - Tool servers you add in Connectors get what the model sends them; their favicons are fetched from their sites.
-  - If you choose Claude or Codex as summary writer, or turn on the Claude merge, the summarized chat text goes to that service.
-  - Web search sends your query to local SearXNG if running, else Brave if you saved a key, else DuckDuckGo.
-  - The browsers reach public sites. Local addresses open only when "This is my own Mac" allows it (off by default, Settings > Tools); Margin's own ports and cloud metadata never do.
-  - Shell commands and sandbox code can reach the internet.
-  - A HEIC image loads a small converter script from a CDN.
-- **The shell is fenced for writes, unless you turn the fence's other blocks off.** It runs in a macOS `sandbox-exec` profile and can write only in the chat's folder, the folder you opened, folders you always allow, and folders you approved for that one command. Reads outside `~/.margin` and the internet stay open. "This is my own Mac" (off by default; you turn each switch on in Settings > Tools) lets commands reach local ports and sockets, start apps and control other apps; with sockets, apps or Apple Events on, a command can start a process outside the sandbox, so the file limits are best-effort. If the fence cannot run, Margin asks before every command, and an allowed command runs unfenced.
-- **The app asks first.** "Approve tool calls" is set to before each tool, only outside the opened folder (default for new installs), or never. Scheduled jobs wait for approval, and computer control asks before using an app.
-- **Secrets stay in the Keychain** (Google tokens, the job-approval key). The folder summary the model gets skips files that look secret, such as `.env`, but the read tools and shell can still read them if asked.
-- **Known limits.** Reads outside `~/.margin` are not fenced, and other programs running as you can reach the Keychain and the local page token. Full list: [docs/SECURITY.md](docs/SECURITY.md). Private reports: [SECURITY.md](SECURITY.md).
+- **Local by default.** Data stays in `~/.margin`. It is not encrypted, so treat it as private.
+- **What can leave your Mac:** model downloads (Hugging Face), web searches, web pages you or the model open, and anything shell commands or sandbox code send. Also Google, tool servers (and their icons), and Claude or Codex summaries, only if you set them up. Opening a HEIC image loads a converter from a CDN.
+- **It asks first.** You choose when tool calls need approval, and scheduled jobs always wait for it. The shell writes only in folders you allow, but **it can read outside them** and use the internet.
+- **Secrets** such as Google tokens stay in the Keychain, though other programs running as you can reach it.
+
+Full details and known limits: [docs/SECURITY.md](docs/SECURITY.md). Private reports: [SECURITY.md](SECURITY.md).
 
 ## How it is put together
 
