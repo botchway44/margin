@@ -4,9 +4,9 @@
 
 ## Demo
 
-[![A short preview of Margin: an interactive drawing, the whiteboard, a scheduled task and the Systems page](docs/images/demo.gif)](https://github.com/botchway44/margin/releases/download/v0.3.0/Margin-demo-4K.mp4)
+[![A short preview of Margin: an interactive drawing, the whiteboard, a scheduled task and the Systems page](docs/images/demo.gif)](https://github.com/botchway44/margin/releases/download/v0.3.0/Margin-demo-1080p.mp4)
 
-<sub><a href="https://github.com/botchway44/margin/releases/download/v0.3.0/Margin-demo-4K.mp4">Watch the full demo</a> (7.5 minutes, 4K, captions, no sound, 46 MB download). It uses invented demo data.</sub>
+<sub><a href="https://github.com/botchway44/margin/releases/download/v0.3.0/Margin-demo-1080p.mp4">Watch the full demo</a> (7.5 minutes, 1080p, captions, no sound, 10 MB download). It uses invented demo data.</sub>
 
 Margin is a local-first agent harness for your Mac: chat, tools, a sandboxed shell and scheduled jobs. Its memory works like a student's notebook. A daily Home page shows what needs you. The model runs on your computer through llama.cpp, and your chats and files stay on your machine by default.
 
