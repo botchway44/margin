@@ -107,12 +107,14 @@ describe('the page we build around the model text', () => {
 		'<p style="color:#444">a note</p>',
 		'<svg><line stroke="#222" x2="9"/></svg>',
 		'<div id="d">a</div><script>document.getElementById("d").style.backgroundColor = "#fff"</script>'
-	])('puts a page that picks its own colours on white in dark mode: %s', (source) => {
+	])('turns a page that picks its own colours into a dark one in dark mode: %s', (source) => {
 		const dark = srcdocOf(source, true);
 
 		expect(dark).toContain('color-scheme: light');
-		expect(dark).toContain('html{background:#fff}');
-		expect(srcdocOf(source, false)).not.toContain('html{background:#fff}');
+		expect(dark).toContain('html{background:#fff;filter:invert(.96) hue-rotate(180deg)');
+		// pictures are turned back, so a photo is not shown as a negative
+		expect(dark).toContain('img,svg image{filter:invert(1) hue-rotate(180deg)}');
+		expect(srcdocOf(source, false)).not.toContain('invert(');
 	});
 });
 

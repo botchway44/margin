@@ -44,6 +44,12 @@ export function newNonce(): string {
 /** Longest page we accept, in characters. */
 export const MAX_SOURCE_CHARS = 40_000;
 
+/**
+ * Turns a page drawn for white into a dark one: lightness is flipped, then the hue turned back so red stays red. It works on CSS, SVG and canvas alike,
+ * whatever colours the model picked. .96, not 1, so white lands on the app's near-black. Pictures are flipped a second time, back to themselves.
+ */
+const DARKEN_CSS = 'html{background:#fff;filter:invert(.96) hue-rotate(180deg);min-height:100%}img,svg image{filter:invert(1) hue-rotate(180deg)}';
+
 export type Built = { expectControl: boolean; ok: true; srcdoc: string } | { ok: false; reason: string };
 
 /** The page sets a colour of its own (CSS, an SVG attribute, a style or canvas property). */
@@ -59,14 +65,15 @@ export function buildSrcdoc(source: string, options: { dark?: boolean } = {}): B
 
 	const nonce = newNonce();
 	const parts = sanitizeParts(source, nonce);
-	// the model is not told the theme, so colours it picks are picked for a white page: in dark mode such a page gets white paper, a plain one stays dark
-	const paper = options.dark === true && PICKS_COLOURS.test(source);
+	// the model is not told the theme, so colours it picks are picked for a white page: in dark mode such a page is drawn that way and then
+	// turned dark as a whole (DARKEN_CSS). A page with no colours of its own already uses the dark ones.
+	const darken = options.dark === true && PICKS_COLOURS.test(source);
 	const srcdoc = [
 		'<!doctype html>',
 		'<html><head>',
 		policyMetas(nonce),
 		'<meta charset="utf-8">',
-		`<style>${baseCss(options.dark === true && !paper)}${paper ? 'html{background:#fff}' : ''}</style>`,
+		`<style>${baseCss(options.dark === true && !darken)}${darken ? DARKEN_CSS : ''}</style>`,
 		`<script nonce="${nonce}">${REPORTER_JS}</script>`,
 		`<script nonce="${nonce}">${HELPERS_JS}</script>`,
 		parts.head,
