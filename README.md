@@ -76,7 +76,7 @@ More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md]
 ## Privacy and safety
 
 - **Local by default.** Data stays in `~/.margin`. It is not encrypted, so treat it as private.
-- **What can leave your Mac:** model downloads (Hugging Face), web searches, web pages you or the model open, and anything shell commands or sandbox code send. Also Google, tool servers (and their icons), and Claude or Codex summaries, only if you set them up. Opening a HEIC image loads a converter from a CDN.
+- **What can leave your Mac:** model downloads (Hugging Face), web searches (local SearXNG, Brave or DuckDuckGo), web pages you or the model open, and anything shell commands or sandbox code send. Also Google, tool servers (and their icons), and Claude or Codex summaries, only if you set them up. Opening a HEIC image loads a converter from a CDN.
 - **It asks first.** You choose when tool calls need approval, and scheduled jobs always wait for it. The shell writes only in folders you allow, but **it can read outside them** and use the internet.
 - **Secrets** such as Google tokens stay in the Keychain, though other programs running as you can reach it.
 
